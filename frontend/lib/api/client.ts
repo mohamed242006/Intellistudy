@@ -1,5 +1,5 @@
 /**
- * The only way frontend code talks to the backend (/api/v1, same origin through the Next.js rewrite).
+ * The only way frontend code talks to the backend (/api/v1, same origin through the Next.js proxy route).
  *
  * - `Authorization: Bearer` is added only when an access token is in memory and the call is authenticated (GF0A-08).
  * - Cookies are sent only to the auth endpoints that need them (login sets, refresh and logout read the refresh

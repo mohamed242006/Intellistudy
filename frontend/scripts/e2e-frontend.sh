@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build and start the production frontend for the Playwright suite against an EXPLICIT throwaway backend.
-# Next.js fixes the /api/v1 rewrite target at build time, so the origin must be set before `next build`; this script
-# refuses to run without it, refuses the development backend's port 8000, and checks the built rewrite before start.
+# /api/v1 goes through the streaming proxy route, which reads the origin when the server starts; it is exported here for
+# both `next build` (an end-to-end build without it fails) and `next start`. This script refuses to run without it,
+# refuses the development backend's port 8000, and checks the build before start.
 # Usage: INTELLISTUDY_API_ORIGIN=http://127.0.0.1:8100 E2E_FRONTEND_PORT=3100 scripts/e2e-frontend.sh
 set -euo pipefail
 
@@ -14,13 +15,17 @@ fi
 export INTELLISTUDY_E2E=1 NEXT_TELEMETRY_DISABLED=1
 cd "$(dirname "$0")/.."
 npx next build
+# /api/v1 is served by the streaming proxy route (lib/server/api-proxy.ts), which reads INTELLISTUDY_API_ORIGIN (checked
+# above, exported for `next start`). Refuse a build that still rewrites /api/v1 or lacks the proxy route.
 if ! node -e '
+  const fs = require("fs");
   const m = require("./.next/routes-manifest.json");
   const all = [...(m.rewrites?.beforeFiles ?? []), ...(m.rewrites?.afterFiles ?? []), ...(m.rewrites?.fallback ?? [])];
-  const api = all.filter((r) => r.source === "/api/v1/:path*");
-  process.exit(api.length === 1 && api[0].destination === process.argv[1] + "/api/v1/:path*" ? 0 : 1);
-' "$ORIGIN"; then
-  echo "e2e-frontend: the build does not rewrite /api/v1 to $ORIGIN; refusing to start" >&2
+  const rewritten = all.some((r) => r.source.startsWith("/api/"));
+  const route = fs.existsSync(".next/server/app/api/v1/[...path]/route.js");
+  process.exit(!rewritten && route ? 0 : 1);
+'; then
+  echo "e2e-frontend: the build does not serve /api/v1 through the proxy route; refusing to start" >&2
   exit 3
 fi
 exec npx next start --port "$PORT"

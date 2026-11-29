@@ -10,6 +10,7 @@ import { BACKEND_REASONS } from "@/features/documents/strings";
 import { batchProgress, initialQueue, nextPending, problemForError, queueReducer } from "@/features/upload/queue";
 import { MAX_UPLOAD_BYTES, clientProblem, contentProblem, selectionKey } from "@/features/upload/validation";
 import { PROXY_BODY_LIMIT_BYTES } from "@/features/upload/limits";
+import { bodyLimit } from "@/lib/server/api-proxy";
 import nextConfig from "@/next.config";
 import { attachmentFileName, query } from "@/lib/api/client";
 import { ApiError, apiErrorFromBody } from "@/lib/api/errors";
@@ -121,9 +122,10 @@ describe("GF0B-14 client-side upload checks", () => {
     expect(clientProblem(sized("a.pdf", MAX_UPLOAD_BYTES + 1))).toBe("file_too_large");
   });
 
-  it("UPL-PROXY the Next.js proxy forwards a whole maximum-size upload (the 10 MB default cut PPTX uploads off)", () => {
-    // Next.js 15.5 reads experimental.middlewareClientMaxBodySize for proxied (rewritten) request bodies.
-    expect(nextConfig.experimental?.middlewareClientMaxBodySize).toBe(PROXY_BODY_LIMIT_BYTES);
+  it("UPL-PROXY the /api/v1 proxy accepts a whole maximum-size upload (the old rewrite's 10 MB clone cut PPTX uploads off)", () => {
+    // Since Sprint 1 the proxy is a streaming route handler (lib/server/api-proxy.ts), not a rewrite: no body clone.
+    expect(nextConfig.experimental?.middlewareClientMaxBodySize).toBeUndefined();
+    expect(bodyLimit("POST", "/api/v1/courses/c1/documents")).toBe(PROXY_BODY_LIMIT_BYTES);
     expect(PROXY_BODY_LIMIT_BYTES).toBeGreaterThan(MAX_UPLOAD_BYTES);
     expect(PROXY_BODY_LIMIT_BYTES - MAX_UPLOAD_BYTES).toBe(1024 * 1024); // the backend's own multipart headroom
     expect(read("api/v1/documents.py")).toContain("settings.max_upload_bytes + 1024 * 1024");

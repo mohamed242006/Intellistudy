@@ -391,7 +391,8 @@ describe("GF1-26 isolated E2E harness", () => {
     expect(frontend).toContain('ORIGIN="${INTELLISTUDY_API_ORIGIN:?');
     expect(frontend).toContain('*":8000"');
     expect(frontend).toContain("routes-manifest.json");
-    expect(readFileSync(join(process.cwd(), "next.config.ts"), "utf8")).toContain('process.env.INTELLISTUDY_E2E === "1" && !process.env.INTELLISTUDY_API_ORIGIN');
+    expect(readFileSync(join(process.cwd(), "lib", "server", "api-proxy.ts"), "utf8")).toContain('env.INTELLISTUDY_E2E === "1" && !env.INTELLISTUDY_API_ORIGIN');
+    expect(readFileSync(join(process.cwd(), "next.config.ts"), "utf8")).toContain("backendOrigin();"); // checked at build
     const config = readFileSync(join(process.cwd(), "playwright.config.ts"), "utf8");
     expect(config).toContain('command: "bash scripts/e2e-frontend.sh"');
     expect(config).not.toContain(":8000");
