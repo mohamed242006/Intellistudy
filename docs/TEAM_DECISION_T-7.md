@@ -60,3 +60,16 @@ practice from assessment, so Sprint 3 can be planned without reopening the rest 
 |---|---|
 | 2026-11-24 | T-6 recorded as a team decision (M4 gate). |
 | 2026-11-28 | T-7 proposed as an amendment to T-6. Status: Proposed. |
+| 2026-11-29 | Sprint 3 built the personalized practice plan and quiz behind `personalized_practice_enabled`, default **off** ([`MASTERY_MODEL.md`](MASTERY_MODEL.md) section 14). No student can create one: the API answers 409 `decision_not_enabled` and the page shows only a preview. Status stays **Proposed**. |
+
+## Open approval (2026-11-29)
+
+The team has not accepted T-7. Before the switch may be turned on, all of these are needed:
+
+1. **Team acceptance of T-7,** recorded here under [`CONTRIBUTING.md`](../CONTRIBUTING.md) section 3. The project
+   owner alone does not accept it.
+2. **The privacy precondition** in point 8: P1 in [`RELEASE_READINESS_PLAN.md`](RELEASE_READINESS_PLAN.md) before
+   any non-team user.
+3. **A bounded real-provider check** that strict per-topic generation produces enough grounded questions.
+
+Until then, the switch stays off in every environment.

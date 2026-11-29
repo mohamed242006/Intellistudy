@@ -320,6 +320,17 @@ The Exam builder and results screens are not planned: personalised and adaptive 
 T-6.
 
 **Roadmap note:** F5 corresponds to Sprint 3 (adaptive learning UX) in the [`README.md` roadmap](../README.md#roadmap).
+
+**Update (2026-11-29, Sprint 3):** a mastery backend now exists. Sprint 2 built per-topic mastery from graded
+answers, with its evidence and the needs-review and strongest lists.
+
+Sprint 3 built:
+- a course mastery page, `/courses/{id}/mastery`;
+- the practice-plan API, which ranks topics to practise;
+- a personalized-practice panel. Its generation stays switched off while T-7 is Proposed.
+
+The 08 Analytics screen at `/analytics` and M8 are still not built. The status line at the top of this plan is the
+2026-11-26 snapshot; the [`README.md` roadmap](../README.md#roadmap) is current.
 The backend milestone it waits for is Sprint 2 (mastery data model); its read APIs exist since 2026-11-29
 ([`MASTERY_MODEL.md`](MASTERY_MODEL.md)), and their TypeScript types are generated, but no screen uses them yet. Personalized practice quizzes also wait for the
 proposed T-6 amendment [`TEAM_DECISION_T-7.md`](TEAM_DECISION_T-7.md). The exam builder stays excluded either way.

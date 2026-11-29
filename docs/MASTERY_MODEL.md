@@ -1,12 +1,12 @@
-# Mastery Model (Sprint 2)
+# Mastery Model (Sprint 2, extended in Sprint 3)
 
 **Status:** specification and implementation record of the Sprint 2 mastery data model, 2026-11-29.
 **Model:** `mastery_v1`, an explainable **initial heuristic**. It has not been validated scientifically; the weights
 and thresholds need calibration against real learner data (section 9).
 
 Mastery is **formative guidance for the student, never an official grade**. It never changes a quiz score, an attempt
-score or a review. Personalized practice quizzes stay in Sprint 3 and need team decision T-7, which is still Proposed
-([`TEAM_DECISION_T-7.md`](TEAM_DECISION_T-7.md)).
+score or a review. Personalized practice generation (Sprint 3, section 14) is built but switched off until team
+decision T-7, still Proposed, is accepted ([`TEAM_DECISION_T-7.md`](TEAM_DECISION_T-7.md)).
 
 ## 1. What the existing data gives us (audit, 2026-11-29)
 
@@ -227,11 +227,125 @@ attempt and result rows, 20 topics with uneven coverage, and in-process HTTP cal
 | `backend/tests/test_s2_topics.py` | normalisation (case, whitespace, punctuation, NFKC, controls, Arabic, mixed text, empty, long), aliases, no fuzzy merge, course and user isolation, concurrent creation |
 | `backend/tests/test_s2_mastery.py` | events at submission; resubmission and concurrent submission; a failed evidence write fails the submission; expired attempts; retry missed; deletion cascades and topic pruning; the APIs (insufficient and explained scores, pagination, ownership, malformed ids, no model call, bounded queries, a read during a submission); the backfill (empty, dry run, first, idempotent, partial, unusable labels, malformed rows); migration 0009 → 0010 with data, then a downgrade |
 | `backend/tests/test_s2_migration.py` | 0009 with real data (quizzes, answer keys, attempts, results, combined summaries, jobs) → 0010 → 0009: every row kept, existing quizzes still gradable, evidence exactly once |
+| `backend/tests/test_s3_topics.py` | the topic book: reuse by tag and by exact key, forged and malformed references, the cap, the prompt contract, Arabic; candidates from the same documents only, no cross-course reuse, reuse across batches, citations kept |
+| `backend/tests/test_s3_practice.py` | `personalized_practice_v1` allocation and rounding; every eligibility reason; ownership and validation; generation with the switch on (strict topics, repeats dropped, deduplication, rate limit rolled back); migration 0011 round trip |
+| `frontend/tests/unit/s3-mastery.test.tsx`, `frontend/tests/e2e/mastery.spec.ts` | the dashboard states, "Why this score?", the practice panel and the T-7 preview, the personalized quiz markers, ownership, overflow at 360/768/1366/1920, reduced motion |
 | `backend/tests/test_g5_security.py` | the route-wide checks now include the three mastery routes (token required, the same 404 for another student, malformed ids, no answer-key fields in their schemas) |
 
 ## 12. Sprint 3 and beyond
 
-- **Sprint 3:** the mastery dashboard and personalized practice quizzes, the latter after team decision T-7 is
-  accepted.
-- **The read APIs are ready:** their types are in `frontend/lib/api/schema.d.ts`, but no screen uses them yet.
-- **Still open:** calibration of `mastery_v1` on real attempts, and reviewed topic merges.
+- **Sprint 3 (2026-11-29):**
+  - the mastery dashboard (`/courses/{id}/mastery`) reads the Sprint 2 APIs;
+  - topic coherence for new quizzes (section 13);
+  - the personalized practice plan and quiz (section 14).
+
+  `mastery_v1` is **unchanged**: same weights, thresholds and API fields.
+- **Personalized generation is built but switched off.** `personalized_practice_enabled` is `False` because team
+  decision T-7 is still Proposed. The plan preview works; creation answers 409 `decision_not_enabled`.
+- **Still open:**
+  - calibration of `mastery_v1` on real attempts;
+  - reviewed topic merges for topics created before Sprint 3 (never automatic);
+  - the T-7 decision.
+
+## 13. Topic coherence for new quizzes (Sprint 3)
+
+**Problem (measured on the development data, 2026-11-29):** the model labels every question on its own, so one
+concept gets several topics and none reaches 3 distinct questions. One real course had 9 known topics and 0 measured.
+
+**What changed** (`TopicBook` in `backend/app/services/quizgen.py`; `ranked_topic_candidates` in
+`backend/app/services/topics.py`):
+
+1. **Existing topics are offered.** The generation prompt lists the course's existing topics under backend tags
+   `T1..Tn`, with at most 25 (`MAX_TOPIC_CANDIDATES`). Only topics of earlier quizzes that share a source document
+   are offered. They are ranked by document overlap, then question count, then name, then id.
+2. **Ask for broad concepts.** The prompt asks for no more than ⌈count / 3⌉ topics per quiz. It forbids file names,
+   page numbers and catch-alls ("Introduction", "Other").
+3. **References are checked.** The model may answer `topic_ref`, which must be one of the supplied tags. A raw id, an
+   unknown tag, a tag from another course and any non-string value are rejected. The question then falls back to its
+   label.
+4. **Fallback by exact match only.** The label is matched by exact normalised key, as in Sprint 2. Otherwise it
+   becomes a new topic. Labels that are new within a quiz are offered to its later batches.
+5. **Reuse is re-checked and recorded.** At insertion, ownership and course of the chosen topic are checked again
+   (`owned_topic`). When the model's own wording differs from the topic name, it is kept as an alias, unless that
+   alias already belongs to another topic.
+
+**Not done, on purpose:**
+- no fuzzy, embedding or LLM merging;
+- no rewriting of old topics or questions;
+- no change to grading, citations or validation.
+
+**Offline harness** (`evaluation/topic_coherence_harness.py`; deterministic, mocked outputs, a compliant model
+assumed): 108 questions over 9 concepts in 3 courses (English and Arabic).
+
+| Measure | Before | After |
+|---|---|---|
+| Unique topics | 26 | 16 |
+| Mean questions per topic | 4.2 | 6.8 |
+| New-topic rate | 24% | 15% |
+| Topics per concept | 2.9 | 1.8 |
+| Cross-course acceptance | 0 | 0 |
+
+14 malformed or forged references fell back safely. The harness measures the mechanics only; whether a real model
+uses the tags well needs real outputs. It is not a learning-outcome claim.
+
+**Tests:** `backend/tests/test_s3_topics.py`.
+
+## 14. Personalized practice (Sprint 3; generation gated by T-7)
+
+**Strategy** `personalized_practice_v1` (`backend/app/services/practice.py`; deterministic, no model call for the
+plan).
+
+**Eligible topics:** measured topics (Sprint 2 rules) whose source documents still exist and are ready.
+
+**Modes:**
+- **balanced:** shares of the question count are 50% `needs_review` (score < 60), 30% `developing` and 20%
+  `spaced_review` (measured and not practised for ≥ 14 days).
+  - Shares are rounded by largest remainder.
+  - An empty bucket's share is redistributed over the non-empty buckets.
+  - Ties go in priority order.
+- **weakest:** the lowest-scoring measured topics only.
+- **focused:** one chosen measured topic.
+
+**Bounds:** 2 to 6 topics, except focused (1). The plan lists every chosen topic with its reason, score, confidence,
+evidence count and documents.
+
+**Eligibility.** The first matching reason applies:
+1. `no_evidence`
+2. `insufficient_evidence`
+3. `source_unavailable`
+4. `no_eligible_topics` (focused) or `too_few_topics`
+5. `decision_not_enabled`
+6. `eligible`
+
+Data reasons come first, so a student is told what is missing before being told the feature is off. While the
+capability is off, the plan is still shown as a preview.
+
+**Generation (when enabled):**
+- Each allocation is generated with a strict topic book that holds only its topic.
+- Questions already asked on that topic are excluded: at most 12 stems in the prompt, and exact repeats are
+  dropped.
+- Off-topic questions are dropped and counted.
+- Grounding, validation and citations are the normal quiz pipeline.
+
+**Storage and limits:**
+- The quiz stores `generation_mode = "personalized"` and a `practice_plan` snapshot: versions, allocations and
+  counts generated per topic.
+- Migration 0011 is additive.
+- Creation claims first (a partial unique index on `quizzes(owner_id, course_id, plan_key)` while generating), then
+  charges the rate limit and the generation ledger, so an identical request in flight returns the same quiz (200).
+
+**Formative only:** answers count as mastery evidence like any quiz, and never change an existing result or grade.
+Normal quizzes and Retry missed are unchanged.
+
+**APIs:**
+- `GET /courses/{id}/practice/plan` takes `question_count`, `mode`, `question_types`, `topic_ids` and
+  `document_ids`.
+- `POST /courses/{id}/quizzes/personalized` answers:
+  - 202 when created;
+  - 200 when the identical request is already in flight;
+  - 409 with the reason code when not eligible.
+- Both are owner only and use the generic 404.
+
+**Switch:** `personalized_practice_enabled` (default `False`). It may be turned on only after the team accepts T-7
+(see [`TEAM_DECISION_T-7.md`](TEAM_DECISION_T-7.md)). The E2E suite runs with the default (off). Generation with the
+switch on is tested in `backend/tests/test_s3_practice.py` with mocked provider responses.

@@ -7,7 +7,8 @@ Visual source of truth: [`../docs/figma_ui_context.md`](../docs/figma_ui_context
 
 **Status:** F0-A (foundations, Sign in, Sign up, session, route protection) and F0-B (Dashboard, courses, Course
 Workspace, uploads with processing status, retry, download and deletion), F1 (grounded summaries and chat with
-cited sources) and F2 (quiz generation, attempts, results and review).
+cited sources) and F2 (quiz generation, attempts, results and review). Sprint 3: the mastery dashboard and the
+personalized practice panel (generation switched off until team decision T-7 is accepted).
 
 | Route | Screen |
 |---|---|
@@ -18,6 +19,7 @@ cited sources) and F2 (quiz generation, attempts, results and review).
 | `/courses/[courseId]/documents/[documentId]/summary` | Summary (`?source=n` opens a citation) |
 | `/courses/[courseId]/chat` | Chat (`?c=` selects a conversation) |
 | `/courses/[courseId]/quizzes` | Course quizzes and the generation form (`?document=` preselects a file) |
+| `/courses/[courseId]/mastery` | Mastery dashboard and personalized practice (Sprint 3) |
 | `/quizzes/[quizId]` | Quiz status, Start or Continue, attempt history |
 | `/quizzes/[quizId]/attempts/[attemptId]` | Taking a quiz |
 | `/attempts/[attemptId]/review` | Results and review |
@@ -118,6 +120,29 @@ It uses the repository's `.venv` Python when present; set `E2E_PYTHON` to choose
   by file.
 - **Quizzes.** `POST /courses/{id}/quizzes` always sends the explicit `document_ids`. `?document=<id>` still
   preselects a file on both pages.
+
+## Mastery and personalized practice (Sprint 3)
+
+The code is in `features/mastery/`. The specification is in
+[`../docs/MASTERY_MODEL.md`](../docs/MASTERY_MODEL.md), sections 6, 7, 13 and 14.
+
+**Numbers on screen.** Every number comes from `GET /courses/{id}/mastery`, `GET /courses/{id}/mastery/topics/{id}`
+or `GET /courses/{id}/practice/plan`.
+- The client picks the state and the order of topics (`model.ts`), but computes no score, confidence or allocation.
+- A topic without enough evidence shows "n of 3 different questions" and no score.
+- With one data point there is no chart or percentage.
+- Coverage ("2 of 9 topics measured") is a separate tile from the course score.
+
+**Generate button.** Personalized practice shows a generate button only when the plan says `enabled` and
+`eligible`. While `personalized_practice_enabled` is off (T-7 Proposed), the page shows the backend's preview plan,
+"Preview only", and a link to a normal quiz.
+
+**Freshness.** Mastery queries share the key family `["mastery"]`, invalidated by every submit.
+
+**Tests:**
+- `tests/unit/s3-mastery.test.tsx`;
+- `tests/e2e/mastery.spec.ts`: E2E runs with the switch off, at 360, 768, 1366 and 1920 px, with reduced motion and
+  an ownership check. Set `E2E_SCREENSHOT_DIR` to save screenshots.
 
 ## Generated files
 

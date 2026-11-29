@@ -153,23 +153,40 @@ is. Implemented 2026-11-29; specification and measurements in
 
 ### Sprint 3: Adaptive learning UX
 
-Scope: show students their mastery and let them practise weak topics. Not started. The mastery data and read APIs it
-needs exist since Sprint 2; the personalized practice quiz stays **blocked** until the T-6 successor decision,
-[T-7](docs/TEAM_DECISION_T-7.md) (status: Proposed), is accepted. Under T-7, personalized
-quizzes are formative practice only: they never change an official grade, a normal quiz stays available, and adaptive
-high-stakes exams stay out of scope. This is frontend milestone F5 in
-[`docs/FRONTEND_IMPLEMENTATION_PLAN.md`](docs/FRONTEND_IMPLEMENTATION_PLAN.md).
+Scope: show students their mastery and let them practise weak topics. Implemented 2026-11-29, except that
+personalized quiz **generation is switched off**: team decision [T-7](docs/TEAM_DECISION_T-7.md) is still
+**Proposed**, so `personalized_practice_enabled` defaults to `False`. Under T-7, personalized quizzes are formative
+practice only:
+- they never change an official grade or an existing result;
+- a normal quiz stays available;
+- adaptive high-stakes exams stay out of scope.
 
-| Item | Status | What exists today, and what is missing |
+Turning generation on needs:
+- the team's acceptance of T-7;
+- the P1 privacy precondition;
+- one bounded real-provider check.
+
+See [T-7, "Open approval"](docs/TEAM_DECISION_T-7.md#open-approval-2026-11-29).
+
+Topic coherence applies to newly generated quizzes only. Courses with sparse evidence, including today's development
+data (9 known topics, none measured), stay "insufficient evidence", and no score is shown, until more different
+questions are answered.
+
+No learning-outcome improvement is claimed. The weights and thresholds are initial heuristics, not yet calibrated.
+
+Specification: [`docs/MASTERY_MODEL.md`](docs/MASTERY_MODEL.md) sections 13 and 14.
+
+| Item | Status | What exists now, and what is left |
 |---|---|---|
-| Mastery dashboard | Not started | The Dashboard deliberately hides the "weakest topics" and recommendation rows, because there is no data for them. A topic with too little evidence must show "not enough evidence yet", never a score (T-7). |
-| Weak-topic review | Not started | |
-| Normal quiz remains available | Exists | Today's quiz from selected files, and "Retry wrong answers", stay as they are. |
-| Personalized practice quiz | Not started | Needs T-7 accepted (Sprint 2's mastery model now exists). |
-| New question allocation | Not started | Quiz generation takes a question count and source documents only. |
-| Explanation for topic selection | Not started | Required by T-7: the student sees why each topic was chosen. |
-| Source citations | Exists for today's quizzes | Every question is validated against quoted evidence; the review shows the explanation, the evidence and its cited source. Practice quizzes must keep this. |
-| Progress after each attempt | Partial | Results show the score, the per-topic score for that attempt and the quiz's attempt history. Missing: progress across attempts and quizzes. |
+| Mastery dashboard | Exists | `/courses/{id}/mastery`, linked from the course workspace. It has four states: no evidence; building evidence ("n of 3 different questions"); measured topics with score, confidence, trend and "Why this score?"; and the course overview, where coverage is shown separately from the score. A topic without enough evidence shows no score. The main Dashboard's course-independent "weakest topics" row is still hidden. |
+| Weak-topic review | Exists | Measured topics are listed weakest first. "What to practise next" names the topics to review and the topics closest to being measured. "Build evidence" opens the quiz form on that topic's file. |
+| Topic coherence | Exists | New quizzes are offered the course's existing topics (bounded, tagged, same source documents) and asked for broad concepts. Matching is by tag or exact normalised label only, never fuzzy. Old topics are not merged. Offline harness: `evaluation/topic_coherence_harness.py`. |
+| Normal quiz remains available | Exists | The quiz from selected files and "Retry wrong answers" are unchanged. The quizzes page names all three kinds of practice separately. |
+| Personalized practice quiz | Built, switched off (T-7 Proposed) | `POST /courses/{id}/quizzes/personalized` answers 409 `decision_not_enabled` until the team accepts T-7. The dashboard shows a preview and no generate button. Tested with the switch on, using mocked provider responses only. |
+| New question allocation | Exists | `personalized_practice_v1`: 50/30/20 (needs review / developing / spaced review), largest-remainder rounding, 2–6 topics, balanced, weakest and focused modes. `GET /courses/{id}/practice/plan` computes it deterministically, with no model call. |
+| Explanation for topic selection | Exists | Each planned topic shows its reason and score. The plan names its strategy and scoring versions. A personalized quiz shows its targeted topics. |
+| Source citations | Exists | Personalized questions use the normal grounding and validation pipeline, with the same citations in the review. |
+| Progress after each attempt | Exists | The review says that answers count as mastery evidence and links to the dashboard. The dashboard shows each topic's trend across attempts once there is enough evidence. |
 
 ### Sprint 4: Audio MVP
 
