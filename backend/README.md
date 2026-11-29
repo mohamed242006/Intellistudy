@@ -66,6 +66,9 @@ code (for example, still at `0007` while the code expects `0008_course_summaries
 | `PUT /api/v1/attempts/{id}/answers/{question_id}` | Bearer | `{"choice": 0-3}` (multiple choice) or `{"value": true/false}`; saved at once; the response never says whether it is right. 600 / hour |
 | `POST /api/v1/attempts/{id}/submit`, `GET /api/v1/attempts/{id}/results` | Bearer | grading without a model call: score, percent, per-topic scores, time spent; per question the answer, correct answer, evidence quote, citation and the model's rationale (`explanation_source: generated`). Submitted attempts never change; submitting again returns the same results. 30 submissions / hour |
 | `POST /api/v1/attempts/{id}/retry-missed` | Bearer | 201: a new attempt over the questions answered wrongly or left unanswered (409 `nothing_to_retry`, `quiz_changed`, `attempt_in_progress`) |
+| `GET /api/v1/courses/{id}/topics` | Bearer | the course's topics that have a question or evidence, with counts; `limit` ≤ 100 (Sprint 2) |
+| `GET /api/v1/courses/{id}/mastery` | Bearer | formative mastery per topic and for the course (`mastery_v1`): score or `insufficient_evidence`, confidence, coverage and every term of the explanation; computed on read, no model call ([`docs/MASTERY_MODEL.md`](../docs/MASTERY_MODEL.md)) |
+| `GET /api/v1/courses/{id}/mastery/topics/{topic_id}` | Bearer | one topic's explanation and its graded answers (ids, right or wrong, weights; no question text), paginated (`limit` ≤ 100) |
 
 Access tokens are accepted only in `Authorization: Bearer ...` (never query strings or cookies). The browser keeps
 the access token in memory and calls `refresh` when it expires (15 minutes). Over plain `http://localhost` browsers

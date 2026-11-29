@@ -416,6 +416,8 @@ Manual evidence with the real DeepSeek provider (M4 section 2.12, M5 section 2.1
 * **Frontend:** must render all model text as plain text (contract UPL-15). This is a release blocker for any
   web release.
 * **Quality** (M6): repair split words at ingestion (F-M4-07); fewer valid questions dropped; question flagging.
+* **Mastery (Sprint 2):** course topics, topic aliases, `quiz_questions.topic_id` and immutable `mastery_events`
+  (migration 0010), scored on read by `mastery_v1`; formative only ([`MASTERY_MODEL.md`](MASTERY_MODEL.md)).
 * **By design:** no short-answer or essay questions, no adaptive exams, no AI-based grading (team decision T-6).
   An amendment allowing formative personalized practice quizzes after the mastery model exists is proposed, not
   accepted: [`TEAM_DECISION_T-7.md`](TEAM_DECISION_T-7.md).

@@ -320,5 +320,6 @@ The Exam builder and results screens are not planned: personalised and adaptive 
 T-6.
 
 **Roadmap note:** F5 corresponds to Sprint 3 (adaptive learning UX) in the [`README.md` roadmap](../README.md#roadmap).
-The backend milestone it waits for is Sprint 2 (mastery data model). Personalized practice quizzes also wait for the
+The backend milestone it waits for is Sprint 2 (mastery data model); its read APIs exist since 2026-11-29
+([`MASTERY_MODEL.md`](MASTERY_MODEL.md)), and their TypeScript types are generated, but no screen uses them yet. Personalized practice quizzes also wait for the
 proposed T-6 amendment [`TEAM_DECISION_T-7.md`](TEAM_DECISION_T-7.md). The exam builder stays excluded either way.

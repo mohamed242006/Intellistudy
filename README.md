@@ -134,24 +134,28 @@ localhost; it is not a claim of production readiness. The deferred production it
 
 ### Sprint 2: Mastery data model
 
-Scope: a backend model of what each student knows per topic, built from quiz attempts, that can say how sure it is.
+Scope: a backend model of what each student knows per topic, built from submitted quiz attempts, that says how sure it
+is. Implemented 2026-11-29; specification and measurements in
+[`docs/MASTERY_MODEL.md`](docs/MASTERY_MODEL.md). Mastery is formative guidance, never an official grade, and
+`mastery_v1` is an explainable initial heuristic that still needs calibration on real learner data.
 
-| Item | Status | What exists today, and what is missing |
+| Item | Status | What exists now, and what is left |
 |---|---|---|
-| Topic taxonomy strategy | Not started | Each generated question carries a short topic name written by the model (1-80 characters). No topics are extracted from documents and there is no course taxonomy. The strategy (extracted, model-proposed, or fixed per course) is undecided. |
-| Question-to-topic mapping | Partial | One topic string is stored per question and grouped case- and space-insensitively. Missing: mapping to taxonomy topics, so a topic is recognised across quizzes. |
-| Mastery events | Not started | Attempts, answers and grading results are stored and could feed events. No event record exists. |
-| Evidence count | Not started | |
-| Confidence | Not started | |
-| Recency and consistency | Not started | |
-| Explainable scoring | Partial | Attempt results include a score per topic for that attempt (`topics` in the results response). No score combines attempts, and no explanation of a score exists. |
-| API endpoints | Not started | No mastery routes exist. |
-| Migration and tests | Not started | The latest migration is 0008 (combined summaries). |
+| Topic taxonomy strategy | Exists | Course-scoped topics (`course_topics`, `topic_aliases`): the model's label, normalised (Unicode, case, punctuation, Arabic marks) and merged only on an exact key. No fuzzy or LLM merging (deferred); no topics extracted from documents. |
+| Question-to-topic mapping | Exists | `quiz_questions.topic_id`, set when a question is generated; a backfill command maps older questions. Empty labels stay unmapped: no topic is invented. One topic per question. |
+| Mastery events | Exists | `mastery_events`: one immutable row per graded answer, written in the submission transaction; unique per attempt result (exactly once), deleted with its attempt. |
+| Evidence count | Exists | Answers, distinct questions, attempts and quizzes per topic; at least 3 distinct questions before any score. |
+| Confidence | Exists | low / medium / high from distinct questions (3, 6, 12), at least 2 attempts for high, lower when stale (> 90 days). |
+| Recency and consistency | Exists | Recency-weighted accuracy (a wrong recent answer lowers it); consistency only with ≥ 3 attempts and ≥ 6 items; trend over earlier and later attempts. |
+| Explainable scoring | Exists | `mastery_v1` = 0.6 accuracy + 0.2 recent accuracy + 0.2 stable accuracy, every term returned; course score only with ≥ 3 measured topics and ≥ 50% coverage. |
+| API endpoints | Exists | `GET /courses/{id}/topics`, `GET /courses/{id}/mastery`, `GET /courses/{id}/mastery/topics/{topic_id}`; owner-only, generic 404, no model call. |
+| Migration and tests | Exists | Migration 0010 (additive) and `python -m backend.app.services.mastery_backfill`; tests `test_s2_*`. Not yet calibrated on real learner data. |
 
 ### Sprint 3: Adaptive learning UX
 
-Scope: show students their mastery and let them practise weak topics. **Blocked** until Sprint 2 is complete and the
-T-6 successor decision, [T-7](docs/TEAM_DECISION_T-7.md) (status: Proposed), is accepted. Under T-7, personalized
+Scope: show students their mastery and let them practise weak topics. Not started. The mastery data and read APIs it
+needs exist since Sprint 2; the personalized practice quiz stays **blocked** until the T-6 successor decision,
+[T-7](docs/TEAM_DECISION_T-7.md) (status: Proposed), is accepted. Under T-7, personalized
 quizzes are formative practice only: they never change an official grade, a normal quiz stays available, and adaptive
 high-stakes exams stay out of scope. This is frontend milestone F5 in
 [`docs/FRONTEND_IMPLEMENTATION_PLAN.md`](docs/FRONTEND_IMPLEMENTATION_PLAN.md).
@@ -161,7 +165,7 @@ high-stakes exams stay out of scope. This is frontend milestone F5 in
 | Mastery dashboard | Not started | The Dashboard deliberately hides the "weakest topics" and recommendation rows, because there is no data for them. A topic with too little evidence must show "not enough evidence yet", never a score (T-7). |
 | Weak-topic review | Not started | |
 | Normal quiz remains available | Exists | Today's quiz from selected files, and "Retry wrong answers", stay as they are. |
-| Personalized practice quiz | Not started | Needs T-7 accepted and Sprint 2 done. |
+| Personalized practice quiz | Not started | Needs T-7 accepted (Sprint 2's mastery model now exists). |
 | New question allocation | Not started | Quiz generation takes a question count and source documents only. |
 | Explanation for topic selection | Not started | Required by T-7: the student sees why each topic was chosen. |
 | Source citations | Exists for today's quizzes | Every question is validated against quoted evidence; the review shows the explanation, the evidence and its cited source. Practice quizzes must keep this. |
