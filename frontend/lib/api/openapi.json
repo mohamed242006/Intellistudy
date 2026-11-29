@@ -1655,6 +1655,355 @@
         "title": "MessageOut",
         "type": "object"
       },
+      "PersonalizedQuizCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "mode": {
+            "default": "balanced",
+            "enum": [
+              "balanced",
+              "weakest",
+              "focused"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question_count": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 5.0,
+            "title": "Question Count",
+            "type": "integer"
+          },
+          "question_types": {
+            "items": {
+              "enum": [
+                "mcq",
+                "true_false"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Question Types",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "topic_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Topic Ids",
+            "type": "array"
+          }
+        },
+        "title": "PersonalizedQuizCreate",
+        "type": "object"
+      },
+      "PersonalizedQuizOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PracticePlanOut"
+          },
+          "quiz": {
+            "$ref": "#/components/schemas/QuizOut"
+          }
+        },
+        "required": [
+          "quiz",
+          "plan"
+        ],
+        "title": "PersonalizedQuizOut",
+        "type": "object"
+      },
+      "PlannedTopic": {
+        "description": "One topic of a personalized practice plan, as planned (Sprint 3): ids, counts and the mastery snapshot used.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "evidence_count": {
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "needs_review",
+              "developing",
+              "spaced_review",
+              "selected"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_id",
+          "name",
+          "questions",
+          "reason",
+          "score",
+          "confidence",
+          "evidence_count",
+          "document_ids"
+        ],
+        "title": "PlannedTopic",
+        "type": "object"
+      },
+      "PracticePlanOut": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedTopic"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "formative_only": {
+            "const": true,
+            "default": true,
+            "title": "Formative Only",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "balanced",
+              "weakest",
+              "focused"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question_count": {
+            "title": "Question Count",
+            "type": "integer"
+          },
+          "question_types": {
+            "items": {
+              "enum": [
+                "mcq",
+                "true_false"
+              ],
+              "type": "string"
+            },
+            "title": "Question Types",
+            "type": "array"
+          },
+          "reason": {
+            "enum": [
+              "no_evidence",
+              "insufficient_evidence",
+              "source_unavailable",
+              "too_few_topics",
+              "no_eligible_topics",
+              "decision_not_enabled",
+              "eligible"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "scoring_model_version": {
+            "title": "Scoring Model Version",
+            "type": "string"
+          },
+          "strategy_version": {
+            "title": "Strategy Version",
+            "type": "string"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicEligibilityOut"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "course_id",
+          "enabled",
+          "eligible",
+          "reason",
+          "message",
+          "strategy_version",
+          "scoring_model_version",
+          "mode",
+          "question_count",
+          "question_types",
+          "allocations",
+          "topics",
+          "document_ids"
+        ],
+        "title": "PracticePlanOut",
+        "type": "object"
+      },
+      "PracticePlanSnapshot": {
+        "description": "The plan a personalized quiz was generated from, persisted with the quiz (migration 0011).",
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedTopic"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "generated": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated"
+          },
+          "mode": {
+            "enum": [
+              "balanced",
+              "weakest",
+              "focused"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "planned_at": {
+            "format": "date-time",
+            "title": "Planned At",
+            "type": "string"
+          },
+          "question_count": {
+            "title": "Question Count",
+            "type": "integer"
+          },
+          "question_types": {
+            "items": {
+              "enum": [
+                "mcq",
+                "true_false"
+              ],
+              "type": "string"
+            },
+            "title": "Question Types",
+            "type": "array"
+          },
+          "scoring_model_version": {
+            "title": "Scoring Model Version",
+            "type": "string"
+          },
+          "strategy_version": {
+            "title": "Strategy Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_version",
+          "scoring_model_version",
+          "mode",
+          "question_count",
+          "question_types",
+          "planned_at",
+          "allocations",
+          "document_ids"
+        ],
+        "title": "PracticePlanSnapshot",
+        "type": "object"
+      },
       "QuestionOut": {
         "description": "Exactly what a student may see before submitting an attempt (ISO-04): no answer, rationale or evidence.",
         "properties": {
@@ -1808,6 +2157,15 @@
             ],
             "title": "Generated At"
           },
+          "generation_mode": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "personalized"
+            ],
+            "title": "Generation Mode",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1844,6 +2202,16 @@
               }
             ],
             "title": "Notice"
+          },
+          "practice_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PracticePlanSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "question_count": {
             "title": "Question Count",
@@ -1969,6 +2337,15 @@
             ],
             "title": "Generated At"
           },
+          "generation_mode": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "personalized"
+            ],
+            "title": "Generation Mode",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2005,6 +2382,16 @@
               }
             ],
             "title": "Notice"
+          },
+          "practice_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PracticePlanSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "question_count": {
             "title": "Question Count",
@@ -2670,6 +3057,106 @@
           "offset"
         ],
         "title": "TopicDetailOut",
+        "type": "object"
+      },
+      "TopicEligibilityOut": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "distinct_questions": {
+            "title": "Distinct Questions",
+            "type": "integer"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "evidence_count": {
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "last_practiced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Practiced At"
+          },
+          "minimum_questions": {
+            "title": "Minimum Questions",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "needs_review",
+              "developing",
+              "strong",
+              "insufficient_evidence",
+              "source_unavailable"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_id",
+          "name",
+          "eligible",
+          "reason",
+          "score",
+          "confidence",
+          "distinct_questions",
+          "minimum_questions",
+          "evidence_count",
+          "last_practiced_at",
+          "document_ids"
+        ],
+        "title": "TopicEligibilityOut",
         "type": "object"
       },
       "TopicList": {
@@ -4272,6 +4759,140 @@
         ]
       }
     },
+    "/api/v1/courses/{course_id}/practice/plan": {
+      "get": {
+        "description": "Eligibility and the deterministic plan for this course; no model call, nothing written.",
+        "operationId": "get_practice_plan_api_v1_courses__course_id__practice_plan_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "question_count",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 30,
+              "minimum": 5,
+              "title": "Question Count",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "balanced",
+              "enum": [
+                "balanced",
+                "weakest",
+                "focused"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "question_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "mcq",
+                      "true_false"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Question Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PracticePlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Practice Plan",
+        "tags": [
+          "practice"
+        ]
+      }
+    },
     "/api/v1/courses/{course_id}/quizzes": {
       "get": {
         "operationId": "list_quizzes_api_v1_courses__course_id__quizzes_get",
@@ -4387,6 +5008,58 @@
         "tags": [
           "summaries",
           "quizzes"
+        ]
+      }
+    },
+    "/api/v1/courses/{course_id}/quizzes/personalized": {
+      "post": {
+        "operationId": "create_personalized_quiz_api_v1_courses__course_id__quizzes_personalized_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalizedQuizCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalizedQuizOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Personalized Quiz",
+        "tags": [
+          "practice"
         ]
       }
     },

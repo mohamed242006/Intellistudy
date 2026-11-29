@@ -52,7 +52,9 @@ class Migration0010Tests(M5Case):
         before = self.snapshot()
         self.assertGreater(before["quiz_answer_keys"], 0)
         _migrate_to(url, "head")
-        self.assertEqual(_revision(url), "0010_mastery")
+        from backend.app.db.migrate import head_revision
+
+        self.assertEqual(_revision(url), head_revision())  # 0010 and every later migration
         self.assertEqual(self.snapshot(), before)  # nothing deleted by the upgrade
         second, results = self.take(quiz["id"])  # an existing quiz can still be graded: its answer keys are there
         self.assertEqual(results["max_score"], second["question_count"])

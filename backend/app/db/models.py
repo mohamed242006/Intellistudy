@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -346,9 +347,17 @@ class QuizStatus(StrEnum):
     INVALID = "invalid"
 
 
+GENERATING_PLAN = text("status = 'generating' AND plan_key IS NOT NULL")
+
+
 class Quiz(UUIDPrimaryKey, Timestamps, Base):
     __tablename__ = "quizzes"
-    __table_args__ = (Index("ix_quizzes_owner_id", "owner_id"), Index("ix_quizzes_course_id", "course_id"))
+    __table_args__ = (
+        Index("ix_quizzes_owner_id", "owner_id"),
+        Index("ix_quizzes_course_id", "course_id"),
+        Index("uq_quizzes_generating_plan", "owner_id", "course_id", "plan_key", unique=True,
+              sqlite_where=GENERATING_PLAN, postgresql_where=GENERATING_PLAN),
+    )
 
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
@@ -364,6 +373,12 @@ class Quiz(UUIDPrimaryKey, Timestamps, Base):
     generated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     #: incremented by every regeneration; an attempt belongs to one generation (M5 gate D5-3)
     generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    #: Sprint 3 (migration 0011): "standard" or "personalized"; the plan a personalized quiz came from (strategy,
+    #: allocation, reasons and the mastery snapshot used); the identity of an in-flight personalized request
+    generation_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="standard",
+                                                 server_default="standard")
+    practice_plan: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    plan_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class QuizSource(UUIDPrimaryKey, Base):

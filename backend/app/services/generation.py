@@ -53,7 +53,13 @@ from backend.app.services.lifecycle import clear_questions, delete_attempts, exp
 from backend.app.services.ownership import get_owned
 from backend.app.services.retrieval import ScopedRetrieval, ready_document_ids
 from backend.app.services.sources import Section, SourceUnavailable, load_sections
-from backend.app.services.topics import prune_orphan_topics, resolve_topic
+from backend.app.services.topics import (
+    owned_topic,
+    prune_orphan_topics,
+    ranked_topic_candidates,
+    record_alias,
+    resolve_topic,
+)
 from backend.app.services.usage import BudgetExhausted, MeteredLLM, UsageLedger
 
 logger = logging.getLogger(__name__)
@@ -293,6 +299,63 @@ class GenerationService:
         session.commit()
         self._runner.notify()
         return quiz
+
+    # ------------------------------------------------------------------------- personalized practice (Sprint 3)
+    def create_personalized_quiz(self, session: Session, user: User, course_id: str, *, count: int,
+                                 types: Sequence[str], mode: str, topic_ids: Sequence[str],
+                                 document_ids: Sequence[str], title: str | None) -> tuple[int, Quiz, Any]:
+        """A practice quiz from the caller's ``personalized_practice_v1`` plan (docs/MASTERY_MODEL.md §14).
+
+        Checked in order: ownership of the course, topics and documents (one generic 404) -> the plan's eligibility
+        (409 with its reason code, including ``decision_not_enabled`` while T-7 is not accepted) -> an identical
+        in-flight request (200, the same quiz) -> provider, rate limit, token budget -> queued (202). Never falls back
+        to a normal quiz under the personalized name.
+        """
+        from backend.app.services.practice import build_plan
+
+        now = self._clock.now()
+        plan = build_plan(session, user, course_id, now, enabled=self._settings.personalized_practice_enabled,
+                          count=count, types=types, mode=mode, topic_ids=topic_ids, document_ids=document_ids)
+        if not plan.eligible:
+            raise ApiError(409, plan.message, code=plan.reason)
+        self._require_provider()
+        key = plan.key()
+        in_flight = session.scalars(select(Quiz).where(
+            Quiz.owner_id == user.id, Quiz.course_id == course_id, Quiz.plan_key == key,
+            Quiz.status == QuizStatus.GENERATING.value)).first()
+        if in_flight is not None:  # a replayed or repeated request: the same quiz, no second generation
+            return 200, in_flight, plan
+        quiz = Quiz(owner_id=user.id, course_id=course_id,
+                    title=(title or "Personalized practice").strip()[:200] or "Personalized practice",
+                    status=QuizStatus.GENERATING.value, requested_count=count, question_types=plan.question_types,
+                    generation_mode="personalized", practice_plan=plan.snapshot(now), plan_key=key,
+                    created_at=now, updated_at=now)
+        try:  # claim first, charge second (as S1-05): the partial unique index picks one of identical requests
+            session.add(quiz)
+            session.flush()
+        except IntegrityError:
+            _deduplicated(session, user, "personalized_quiz", course_id)
+            winner = session.scalars(select(Quiz).where(Quiz.owner_id == user.id, Quiz.course_id == course_id,
+                                                        Quiz.plan_key == key,
+                                                        Quiz.status == QuizStatus.GENERATING.value)).first()
+            if winner is None:  # pragma: no cover - the winner finished between our insert and this read
+                raise
+            return 200, winner, plan
+        try:
+            enforce(self._limiter, LIMITS["quiz:user"], user.id, actor=user.id)
+            self._ledger.check(session, user.id, estimated=sum(
+                quizgen.estimate_tokens([], a.questions, batch_questions=self._settings.quiz_batch_questions,
+                                        context_tokens=self._settings.quiz_context_tokens,
+                                        max_tokens=self._settings.quiz_max_tokens) for a in plan.allocations))
+            session.add_all(QuizSource(quiz_id=quiz.id, owner_id=user.id, document_id=d) for d in plan.document_ids)
+            session.add(GenerationJob(owner_id=user.id, course_id=course_id, kind=GenerationKind.QUIZ.value,
+                                      quiz_id=quiz.id, status=JobStatus.QUEUED.value))
+            session.commit()
+        except BaseException:
+            session.rollback()  # no quiz, sources or job without admission
+            raise
+        self._runner.notify()
+        return 202, quiz, plan
 
     def regenerate_quiz(self, session: Session, user: User, quiz_id: str) -> Quiz:
         quiz = get_owned(session, Quiz, quiz_id, user.id, resource="quiz")
@@ -553,12 +616,23 @@ class GenerationRunner:
                                                      for d in sources]
             except SourceUnavailable:
                 raise _Discard from None  # the deletion rules (T-2 / T-3) own the quiz's state
-            result = quizgen.generate(quizgen.interleave(per_document), self._llm(session, owner_id, UsageFeature.QUIZ),
-                                      requested=requested, types=types, batch_questions=settings.quiz_batch_questions,
-                                      context_tokens=settings.quiz_context_tokens, max_tokens=settings.quiz_max_tokens)
+            if quiz.generation_mode == "personalized" and quiz.practice_plan:
+                result = self._personalized(session, owner_id, quiz.practice_plan, sources, per_document, types)
+            else:
+                # Sprint 3: existing topics of quizzes over the same documents, offered for reuse (bounded, ranked)
+                book = quizgen.TopicBook(ranked_topic_candidates(session, owner_id=owner_id, course_id=course_id,
+                                                                 document_ids=sources,
+                                                                 cap=quizgen.MAX_TOPIC_CANDIDATES))
+                result = quizgen.generate(quizgen.interleave(per_document),
+                                          self._llm(session, owner_id, UsageFeature.QUIZ), requested=requested,
+                                          types=types, batch_questions=settings.quiz_batch_questions,
+                                          context_tokens=settings.quiz_context_tokens,
+                                          max_tokens=settings.quiz_max_tokens, topics=book)
             if result.dropped or result.discarded_batches:
                 logger.info("quiz job %s: %d questions kept, dropped %s, %d batches discarded", job_id,
                             len(result.questions), dict(result.dropped), result.discarded_batches)
+            if result.topic_stats:  # counts only, no labels
+                logger.info("quiz job %s: topics %s", job_id, dict(result.topic_stats))
             session.expire_all()
             quiz = session.scalars(select(Quiz).where(Quiz.id == quiz_id, Quiz.owner_id == owner_id)).one_or_none()
             if quiz is None or quiz.status != QuizStatus.GENERATING.value:
@@ -571,8 +645,16 @@ class GenerationRunner:
             for position, candidate in enumerate(result.questions, start=1):
                 if not set(candidate.document_ids) <= set(sources):  # by construction; kept as a tripwire
                     raise _Discard
-                topic_id = resolve_topic(session, self._clock, owner_id=owner_id, course_id=course_id,
-                                         label=candidate.topic)  # Sprint 2: the course topic of this question
+                topic_id = candidate.topic_id
+                if topic_id is not None and not owned_topic(session, owner_id=owner_id, course_id=course_id,
+                                                            topic_id=topic_id):
+                    topic_id = None  # pruned meanwhile, or (by construction impossible) not this course's
+                if topic_id is None:
+                    topic_id = resolve_topic(session, self._clock, owner_id=owner_id, course_id=course_id,
+                                             label=candidate.topic)  # Sprint 2: the course topic of this question
+                elif candidate.raw_topic:
+                    record_alias(session, self._clock, owner_id=owner_id, course_id=course_id, topic_id=topic_id,
+                                 label=candidate.raw_topic)
                 question = QuizQuestion(quiz_id=quiz_id, owner_id=owner_id, position=position, type=candidate.type,
                                         stem=candidate.stem, options=candidate.options, topic=candidate.topic,
                                         difficulty=candidate.difficulty, cognitive_level=candidate.cognitive_level,
@@ -585,6 +667,12 @@ class GenerationRunner:
                                           source_chunk_ids=candidate.source_keys,
                                           source_document_ids=candidate.document_ids))
             count = len(result.questions)
+            if quiz.generation_mode == "personalized" and quiz.practice_plan:
+                generated: dict[str, int] = {}
+                for candidate in result.questions:
+                    if candidate.topic_id:
+                        generated[candidate.topic_id] = generated.get(candidate.topic_id, 0) + 1
+                quiz.practice_plan = {**quiz.practice_plan, "generated": generated}  # planned vs actual, no change
             quiz.status, quiz.question_count, quiz.model = QuizStatus.READY.value, count, result.model
             quiz.generated_at, quiz.error_code = self._clock.now(), None
             quiz.notice = QUIZ_NOTICE.format(count=count, requested=requested) if count < requested else None
@@ -592,6 +680,45 @@ class GenerationRunner:
                 status=JobStatus.DONE.value, finished_at=self._clock.now()))
             session.commit()
             return ""
+
+    def _personalized(self, session: Session, owner_id: str, plan: dict[str, Any], sources: list[str],
+                      per_document: list[list[Section]], types: list[str]) -> quizgen.QuizResult:
+        """One topic-strict generation per planned topic, over that topic's own ready documents only. Questions on
+        another topic, or repeating an existing question of the topic, are discarded; the plan is never changed."""
+        from backend.app.services.practice import PRACTICE_V1, previous_stems
+
+        settings = self._settings
+        sections_of = dict(zip(sources, per_document, strict=True))
+        llm = self._llm(session, owner_id, UsageFeature.QUIZ)
+        total = quizgen.QuizResult(questions=[], requested=int(plan.get("question_count", 0)), calls=0,
+                                   model=str(getattr(llm, "model_name", "unknown")))
+        for allocation in plan.get("allocations", []):
+            topic_id, wanted = str(allocation["topic_id"]), int(allocation["questions"])
+            documents = [d for d in allocation.get("document_ids", []) if d in sections_of]
+            if not documents or wanted <= 0:
+                total.dropped["topic_without_source"] += 1
+                continue
+            stems = previous_stems(session, owner_id, topic_id, PRACTICE_V1.max_stems_avoided)
+            book = quizgen.TopicBook([(topic_id, str(allocation["name"]))], required=True, avoid=stems)
+            part = quizgen.generate(quizgen.interleave([sections_of[d] for d in documents]), llm, requested=wanted,
+                                    types=types, batch_questions=settings.quiz_batch_questions,
+                                    context_tokens=settings.quiz_context_tokens, max_tokens=settings.quiz_max_tokens,
+                                    topics=book)
+            total.calls += part.calls
+            total.model = part.model
+            total.dropped.update(part.dropped)
+            total.topic_stats.update(part.topic_stats)
+            seen = {" ".join(s.split()).casefold() for s in stems}
+            kept = 0
+            for candidate in part.questions:
+                if candidate.topic_id != topic_id:
+                    total.dropped["off_topic"] += 1
+                elif " ".join(candidate.stem.split()).casefold() in seen:
+                    total.dropped["repeated_question"] += 1
+                elif kept < wanted:
+                    total.questions.append(candidate)
+                    kept += 1
+        return total
 
     # ------------------------------------------------------------------------------------------- helpers
     def _fail(self, job_id: str, quiz_id: str | None, code: str, course_summary_id: str | None = None) -> None:

@@ -138,6 +138,9 @@ class Settings(BaseSettings):
     quiz_batch_questions: int = Field(default=10, ge=1, le=30)
     quiz_context_tokens: int = Field(default=5000, ge=500, le=30_000)  # source tokens per quiz call
     quiz_max_tokens: int = Field(default=3500, ge=200, le=8000)
+    # Sprint 3: personalized practice quizzes (docs/TEAM_DECISION_T-7.md). Off until the team accepts T-7; plan
+    # previews still explain what a student would need. Never affects grades or normal quizzes.
+    personalized_practice_enabled: bool = False
     deepseek_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
 

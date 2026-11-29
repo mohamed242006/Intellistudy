@@ -353,6 +353,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/practice/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Practice Plan
+         * @description Eligibility and the deterministic plan for this course; no model call, nothing written.
+         */
+        get: operations["get_practice_plan_api_v1_courses__course_id__practice_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/quizzes": {
         parameters: {
             query?: never;
@@ -365,6 +385,23 @@ export interface paths {
         put?: never;
         /** Create Quiz */
         post: operations["create_quiz_api_v1_courses__course_id__quizzes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/quizzes/personalized": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Personalized Quiz */
+        post: operations["create_personalized_quiz_api_v1_courses__course_id__quizzes_personalized_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1118,6 +1155,131 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** PersonalizedQuizCreate */
+        PersonalizedQuizCreate: {
+            /** Document Ids */
+            document_ids?: string[];
+            /**
+             * Mode
+             * @default balanced
+             * @enum {string}
+             */
+            mode: "balanced" | "weakest" | "focused";
+            /**
+             * Question Count
+             * @default 10
+             */
+            question_count: number;
+            /** Question Types */
+            question_types?: ("mcq" | "true_false")[];
+            /** Title */
+            title?: string | null;
+            /** Topic Ids */
+            topic_ids?: string[];
+        };
+        /** PersonalizedQuizOut */
+        PersonalizedQuizOut: {
+            plan: components["schemas"]["PracticePlanOut"];
+            quiz: components["schemas"]["QuizOut"];
+        };
+        /**
+         * PlannedTopic
+         * @description One topic of a personalized practice plan, as planned (Sprint 3): ids, counts and the mastery snapshot used.
+         */
+        PlannedTopic: {
+            /** Confidence */
+            confidence: ("low" | "medium" | "high") | null;
+            /** Document Ids */
+            document_ids: string[];
+            /** Evidence Count */
+            evidence_count: number;
+            /** Name */
+            name: string;
+            /** Questions */
+            questions: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "needs_review" | "developing" | "spaced_review" | "selected";
+            /** Score */
+            score: number | null;
+            /** Topic Id */
+            topic_id: string;
+        };
+        /** PracticePlanOut */
+        PracticePlanOut: {
+            /** Allocations */
+            allocations: components["schemas"]["PlannedTopic"][];
+            /** Course Id */
+            course_id: string;
+            /** Document Ids */
+            document_ids: string[];
+            /** Eligible */
+            eligible: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Formative Only
+             * @default true
+             * @constant
+             */
+            formative_only: true;
+            /** Message */
+            message: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "balanced" | "weakest" | "focused";
+            /** Question Count */
+            question_count: number;
+            /** Question Types */
+            question_types: ("mcq" | "true_false")[];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_evidence" | "insufficient_evidence" | "source_unavailable" | "too_few_topics" | "no_eligible_topics" | "decision_not_enabled" | "eligible";
+            /** Scoring Model Version */
+            scoring_model_version: string;
+            /** Strategy Version */
+            strategy_version: string;
+            /** Topics */
+            topics: components["schemas"]["TopicEligibilityOut"][];
+        };
+        /**
+         * PracticePlanSnapshot
+         * @description The plan a personalized quiz was generated from, persisted with the quiz (migration 0011).
+         */
+        PracticePlanSnapshot: {
+            /** Allocations */
+            allocations: components["schemas"]["PlannedTopic"][];
+            /** Document Ids */
+            document_ids: string[];
+            /** Generated */
+            generated?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "balanced" | "weakest" | "focused";
+            /**
+             * Planned At
+             * Format: date-time
+             */
+            planned_at: string;
+            /** Question Count */
+            question_count: number;
+            /** Question Types */
+            question_types: ("mcq" | "true_false")[];
+            /** Scoring Model Version */
+            scoring_model_version: string;
+            /** Strategy Version */
+            strategy_version: string;
+        };
         /**
          * QuestionOut
          * @description Exactly what a student may see before submitting an attempt (ISO-04): no answer, rationale or evidence.
@@ -1173,6 +1335,12 @@ export interface components {
             error_code: string | null;
             /** Generated At */
             generated_at: string | null;
+            /**
+             * Generation Mode
+             * @default standard
+             * @enum {string}
+             */
+            generation_mode: "standard" | "personalized";
             /** Id */
             id: string;
             /** Invalid Reason */
@@ -1181,6 +1349,7 @@ export interface components {
             model: string | null;
             /** Notice */
             notice: string | null;
+            practice_plan?: components["schemas"]["PracticePlanSnapshot"] | null;
             /** Question Count */
             question_count: number;
             /** Question Types */
@@ -1221,6 +1390,12 @@ export interface components {
             error_code: string | null;
             /** Generated At */
             generated_at: string | null;
+            /**
+             * Generation Mode
+             * @default standard
+             * @enum {string}
+             */
+            generation_mode: "standard" | "personalized";
             /** Id */
             id: string;
             /** Invalid Reason */
@@ -1229,6 +1404,7 @@ export interface components {
             model: string | null;
             /** Notice */
             notice: string | null;
+            practice_plan?: components["schemas"]["PracticePlanSnapshot"] | null;
             /** Question Count */
             question_count: number;
             /** Question Types */
@@ -1454,6 +1630,34 @@ export interface components {
             /** Scoring Model Version */
             scoring_model_version: string;
             topic: components["schemas"]["TopicMasteryOut"];
+        };
+        /** TopicEligibilityOut */
+        TopicEligibilityOut: {
+            /** Confidence */
+            confidence: ("low" | "medium" | "high") | null;
+            /** Distinct Questions */
+            distinct_questions: number;
+            /** Document Ids */
+            document_ids: string[];
+            /** Eligible */
+            eligible: boolean;
+            /** Evidence Count */
+            evidence_count: number;
+            /** Last Practiced At */
+            last_practiced_at: string | null;
+            /** Minimum Questions */
+            minimum_questions: number;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "needs_review" | "developing" | "strong" | "insufficient_evidence" | "source_unavailable";
+            /** Score */
+            score: number | null;
+            /** Topic Id */
+            topic_id: string;
         };
         /** TopicList */
         TopicList: {
@@ -2409,6 +2613,43 @@ export interface operations {
             };
         };
     };
+    get_practice_plan_api_v1_courses__course_id__practice_plan_get: {
+        parameters: {
+            query?: {
+                question_count?: number;
+                mode?: "balanced" | "weakest" | "focused";
+                question_types?: ("mcq" | "true_false")[] | null;
+                topic_ids?: string[] | null;
+                document_ids?: string[] | null;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticePlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_quizzes_api_v1_courses__course_id__quizzes_get: {
         parameters: {
             query?: {
@@ -2465,6 +2706,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuizOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_personalized_quiz_api_v1_courses__course_id__quizzes_personalized_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalizedQuizCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalizedQuizOut"];
                 };
             };
             /** @description Validation Error */

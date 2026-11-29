@@ -380,7 +380,9 @@ class MigrationTests(MasteryCase):
         _migrate_to(url, "0009_atomic_generation_dedup", down=True)  # the schema before Sprint 2: tables and column gone
         self.assertEqual(_revision(url), "0009_atomic_generation_dedup")
         _migrate_to(url, "head")
-        self.assertEqual(_revision(url), "0010_mastery")
+        from backend.app.db.migrate import head_revision
+
+        self.assertEqual(_revision(url), head_revision())  # 0010 and every later migration
         with self.db() as session:  # nothing lost, nothing invented
             self.assertEqual(session.scalar(select(func.count()).select_from(QuizAttempt)), attempts)
             self.assertEqual(session.scalar(select(func.count()).select_from(AttemptResult)), results)

@@ -33,6 +33,8 @@ export function quiz(overrides: Partial<QuizDetail> = {}): QuizDetail {
     source_document_ids: ["33333333-3333-4333-8333-000000000001"],
     model: "secret-model-name",
     generated_at: "2026-11-26T10:00:00Z",
+    generation_mode: "standard",
+    practice_plan: null,
     created_at: "2026-11-26T09:59:00Z",
     questions: QUESTIONS,
     ...overrides,

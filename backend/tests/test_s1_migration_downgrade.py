@@ -73,7 +73,9 @@ class Migration0009DowngradeTests(M5Case):
                                ("0009_atomic_generation_dedup", False), ("head", False)):
             with self.subTest(step=revision, down=down):
                 _migrate_to(url, revision, down=down)
-                self.assertEqual(_revision(url), "0010_mastery" if revision == "head" else revision)
+                from backend.app.db.migrate import head_revision
+
+                self.assertEqual(_revision(url), head_revision() if revision == "head" else revision)
                 self.assertEqual(self.snapshot(), before)  # nothing deleted on the way down or back up
                 self.assertEqual(self.foreign_key_violations(), [])  # no orphan rows
         # the upgraded database still works: the summary reads, its generation is still deduplicated

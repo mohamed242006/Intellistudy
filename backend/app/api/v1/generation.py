@@ -195,6 +195,33 @@ class QuestionOut(BaseModel):
     cognitive_level: str
 
 
+class PlannedTopic(BaseModel):
+    """One topic of a personalized practice plan, as planned (Sprint 3): ids, counts and the mastery snapshot used."""
+
+    topic_id: str
+    name: str
+    questions: int
+    reason: Literal["needs_review", "developing", "spaced_review", "selected"]
+    score: int | None
+    confidence: Literal["low", "medium", "high"] | None
+    evidence_count: int
+    document_ids: list[str]
+
+
+class PracticePlanSnapshot(BaseModel):
+    """The plan a personalized quiz was generated from, persisted with the quiz (migration 0011)."""
+
+    strategy_version: str
+    scoring_model_version: str
+    mode: Literal["balanced", "weakest", "focused"]
+    question_count: int
+    question_types: list[QuestionType]
+    planned_at: datetime
+    allocations: list[PlannedTopic]
+    document_ids: list[str]
+    generated: dict[str, int] | None = None  # questions actually generated per topic id, once ready
+
+
 class QuizOut(BaseModel):
     id: str
     course_id: str
@@ -210,6 +237,8 @@ class QuizOut(BaseModel):
     model: str | None
     generated_at: datetime | None
     created_at: datetime
+    generation_mode: Literal["standard", "personalized"] = "standard"  # Sprint 3; additive
+    practice_plan: PracticePlanSnapshot | None = None
 
 
 class QuizDetail(QuizOut):
@@ -227,7 +256,8 @@ def _quiz(quiz: Quiz, sources: list[str]) -> dict[str, Any]:
             "invalid_reason": quiz.invalid_reason, "error_code": quiz.error_code, "notice": quiz.notice,
             "requested_count": quiz.requested_count, "question_count": quiz.question_count,
             "question_types": list(quiz.question_types), "source_document_ids": sources, "model": quiz.model,
-            "generated_at": quiz.generated_at, "created_at": quiz.created_at}
+            "generated_at": quiz.generated_at, "created_at": quiz.created_at,
+            "generation_mode": quiz.generation_mode or "standard", "practice_plan": quiz.practice_plan}
 
 
 def _question(q: QuizQuestion) -> QuestionOut:

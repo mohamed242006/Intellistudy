@@ -66,6 +66,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/v1/courses/{course_id}/topics"): None,
     ("GET", "/api/v1/courses/{course_id}/mastery"): None,
     ("GET", "/api/v1/courses/{course_id}/mastery/topics/{topic_id}"): None,
+    # Sprint 3: personalized practice (plan preview, and creation: off while T-7 is not accepted)
+    ("GET", "/api/v1/courses/{course_id}/practice/plan"): None,
+    ("POST", "/api/v1/courses/{course_id}/quizzes/personalized"): {"question_count": 5},
 }
 PUBLIC = {("GET", "/api/v1/health"), ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"),
           ("POST", "/api/v1/auth/refresh"), ("POST", "/api/v1/auth/logout")}
@@ -218,7 +221,7 @@ class SecurityVerificationTests(SecurityCase):
                 with self.subTest(model=name):
                     self.assertIs(spec["components"]["schemas"][name].get("additionalProperties"), False)
                 bodies.append((method.upper(), path))
-        self.assertEqual(len(bodies), 11)  # + POST /courses/{course_id}/summaries (combined summaries)
+        self.assertEqual(len(bodies), 12)  # + combined summaries; + personalized quizzes (Sprint 3)
         for method, path in bodies:
             body = {**ROUTES[(method, path)], "unexpected_field": 1}
             with self.subTest(route=f"{method} {path}"):
