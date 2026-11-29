@@ -1,5 +1,10 @@
 # Sprint 1: Security and Resilience Report
 
+**Closeout (2026-11-29):** Sprint 1 is complete for the local and demo scope: six commits on `post-eval-quality`,
+CI green. This report is the historical record of the assessment; its findings and measurements are unchanged. The
+production hardening it leaves open (sections 3 and 12) is tracked as PFW-01..PFW-08 in
+[`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md).
+
 **Scope:** an authorized, defensive assessment of this repository and of the application running locally, from
 2026-11-28 to 2026-11-29. The starting point was commit `c980365` on branch `post-eval-quality` (0 commits ahead of or
 behind `origin`).
@@ -444,6 +449,9 @@ it is not a leak. It is the price of backpressure. A production deployment can p
   `postgresql_where`) and a shared limiter: R1.
 
 ## 12. Remaining production risks (deferred, with owners in RELEASE_READINESS_PLAN)
+
+Now tracked, with acceptance criteria and release gates, in [`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md)
+(items 1-6 and S1-10/S1-15 map to PFW-01..PFW-08). The list below is kept as written at the end of the sprint.
 
 1. **Edge proxy:** TLS, HSTS, and overwriting `X-Forwarded-For` (S1-01b). R1.
 2. **Shared rate-limit store** before more than one process or instance. R1.

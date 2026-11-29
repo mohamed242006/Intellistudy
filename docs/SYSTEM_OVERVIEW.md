@@ -63,7 +63,9 @@ student's material, and the backend verifies the result before the student sees 
 Backend milestones M0-M5 are complete and approved, and CI is green. A manual demo on real lectures met every
 performance target. The frontend and cloud deployment are the next phases
 ([`RELEASE_READINESS_PLAN.md`](RELEASE_READINESS_PLAN.md)). Planned feature sprints (security and resilience, mastery, adaptive
-learning, audio) are listed in the [`README.md` roadmap](../README.md#roadmap).
+learning, audio) are listed in the [`README.md` roadmap](../README.md#roadmap). Sprint 1 (security and resilience) is
+complete and CI-green on localhost; production hardening is deferred to
+[`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md).
 
 ## Further reading
 

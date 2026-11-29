@@ -74,7 +74,10 @@ work, though, is more than a text notice:
 
 1. **M5 closeout (now, no code).** Owner sign-off of `SECURITY_VERIFICATION.md` sections 3-4; owners and dates
    confirmed; this plan accepted; M5 marked approved.
-2. **R1: production readiness (group A), before any cloud deployment.**
+2. **R1: production readiness (group A), before any cloud deployment.** *(2026-11-29: the items Sprint 1 left open
+   are detailed, with acceptance criteria, as PFW-01..PFW-05 and PFW-08 in
+   [`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md); the lockout and campus-NAT decisions as PFW-06 and
+   PFW-07 under P1. The approved list below is unchanged.)*
    1. Record the topology decision: one worker, or PostgreSQL + Chroma server + Redis.
    2. TLS at the proxy, HSTS, HTTP redirect; trusted-proxy client IP (F-M2-13). Since Sprint 1 the backend reads the
       client address from `INTELLISTUDY_TRUSTED_PROXIES`; the edge proxy must overwrite `X-Forwarded-For` with the

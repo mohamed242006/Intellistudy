@@ -268,7 +268,8 @@ multi-process or multi-instance deployment MUST move limiter state to a shared s
 proxy (`INTELLISTUDY_TRUSTED_PROXIES`, default loopback); IPv6 is keyed by its /64. The edge proxy of a deployment
 MUST overwrite `X-Forwarded-For` with the real client address. A summary request that a concurrent identical request
 already started is deduplicated by the database and uses no rate-limit slot. Reasons for each value:
-[`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md) section 6.
+[`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md) section 6. The shared store and the edge-proxy
+requirements are tracked as PFW-01 and PFW-02 in [`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md).
 
 ### 9b. Transport and HTTP hardening
 

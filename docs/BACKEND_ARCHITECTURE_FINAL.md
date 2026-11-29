@@ -408,7 +408,9 @@ Manual evidence with the real DeepSeek provider (M4 section 2.12, M5 section 2.1
 ## 12. Known limitations and next steps
 
 * **Deployment** (before any cloud release): HTTPS with HSTS, client addresses behind a proxy, a shared rate-limit
-  store, secret management, alerting, backups. Planned as R1.
+  store, secret management, alerting, backups. Planned as R1; the items left open by Sprint 1 (edge proxy, TLS,
+  shared store, PostgreSQL, several workers, migration rehearsal) are detailed in
+  [`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md).
 * **Public users** (before anyone outside the team): a privacy notice and recorded consent for sending document text
   to DeepSeek, and account deletion. Planned as P1.
 * **Frontend:** must render all model text as plain text (contract UPL-15). This is a release blocker for any

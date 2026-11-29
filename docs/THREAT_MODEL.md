@@ -164,3 +164,7 @@ Evidence:
 
 Host or OS compromise; physical access; the provider's own security; TLS, which is terminated by the deployment proxy
 (R1); denial of service by network flooding.
+
+Residual risks that need a deployment (the edge proxy, TLS, a shared rate-limit store, PostgreSQL, several workers)
+and the open lockout and campus-NAT policies are tracked as PFW-01..PFW-08 in
+[`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md).

@@ -63,7 +63,8 @@ approximate search to list stored records. Both tests were stabilised; runs #11 
 
 Threat model, live authorization sweep, fixes with regression tests, and a before/after load baseline on an isolated
 local stack: [`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md). One High finding (per-IP sign-in limits were
-global behind the Next.js proxy) and six Medium findings fixed; no Critical. Not committed at the time of writing.
+global behind the Next.js proxy) and six Medium findings fixed; no Critical. Six commits on `post-eval-quality`, CI
+green. Production hardening deferred to [`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md).
 
 ## Next (planned, not started)
 
@@ -76,5 +77,6 @@ global behind the Next.js proxy) and six Medium findings fixed; no Critical. Not
 | **Sprint 3** adaptive learning UX | mastery dashboard, weak-topic cards, personalized practice quizzes, progress | after Sprint 2 and acceptance of [T-7](TEAM_DECISION_T-7.md) (proposed) |
 | **Sprint 4** audio MVP | audio upload, transcription with timestamps, indexing, audio citations | - |
 
-Details and owners: [`RELEASE_READINESS_PLAN.md`](RELEASE_READINESS_PLAN.md). Sprint status, item by item:
+Details and owners: [`RELEASE_READINESS_PLAN.md`](RELEASE_READINESS_PLAN.md); production hardening after Sprint 1:
+[`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md). Sprint status, item by item:
 [`README.md`](../README.md#roadmap).

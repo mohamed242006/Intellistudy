@@ -94,8 +94,11 @@ Detailed records: [`docs/backend_security_contract.md`](docs/backend_security_co
   uploading several files at once, and summaries and quizzes from files selected in the Course Workspace
   ([`frontend/README.md`](frontend/README.md), gates `docs/F0A_GATE.md` … `docs/F2_GATE.md`).
 - **Before production or public use:** HTTPS and deployment hardening, a privacy notice and consent for the external AI
-  provider, account deletion ([`docs/RELEASE_READINESS_PLAN.md`](docs/RELEASE_READINESS_PLAN.md)). These gates
-  apply whatever the feature roadmap below delivers.
+  provider, account deletion ([`docs/RELEASE_READINESS_PLAN.md`](docs/RELEASE_READINESS_PLAN.md)). The production
+  hardening Sprint 1 left open (edge proxy and TLS, shared rate-limit store, PostgreSQL, several workers, lockout and
+  campus-NAT policies, a migration rehearsal) is in
+  [`docs/PRODUCTION_FUTURE_WORK.md`](docs/PRODUCTION_FUTURE_WORK.md). These gates apply whatever the feature roadmap
+  below delivers; green CI is not evidence of production readiness.
 
 ## Roadmap
 
@@ -109,10 +112,11 @@ Status key: **Exists** means built and tested today. **Partial** means some of i
 ### Sprint 1: Security and resilience
 
 Scope: an authorized, defensive assessment of the local system only. All tests are non-destructive and run on an
-isolated local stack with its own test database; no external system or third-party service is tested. Done
-2026-11-28/29: findings, fixes, measurements and the remaining risks are in
+isolated local stack with its own test database; no external system or third-party service is tested.
+**Complete** (2026-11-28/29; six commits, CI green): findings, fixes and measurements are in
 [`docs/SPRINT1_SECURITY_REPORT.md`](docs/SPRINT1_SECURITY_REPORT.md). "Exists" here means built and tested on
-localhost; it is not a claim of production readiness (the R1 items remain).
+localhost; it is not a claim of production readiness. The deferred production items are PFW-01..PFW-08 in
+[`docs/PRODUCTION_FUTURE_WORK.md`](docs/PRODUCTION_FUTURE_WORK.md).
 
 | Item | Status | What exists now, and what is left |
 |---|---|---|

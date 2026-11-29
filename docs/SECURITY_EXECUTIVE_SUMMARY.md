@@ -51,7 +51,9 @@ one at a time and confirming the tests fail (11 for M5 alone).
 Owners and milestones confirmed 2026-11-25 in [`RELEASE_READINESS_PLAN.md`](RELEASE_READINESS_PLAN.md). Planned
 security work beyond these gates (threat model update, authorization matrix, abuse and concurrency limits, a load
 baseline) was Sprint 1: [`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md) (one High finding fixed: sign-in
-limits were shared by every user behind the frontend; no Critical).
+limits were shared by every user behind the frontend; no Critical). Sprint 1 is complete and CI is green; the
+production hardening it leaves open is tracked in [`PRODUCTION_FUTURE_WORK.md`](PRODUCTION_FUTURE_WORK.md). Green CI
+is not evidence of production readiness.
 
 ## Status
 
