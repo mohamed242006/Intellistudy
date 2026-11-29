@@ -30,6 +30,8 @@ flowchart LR
 ```
 
 * **Same-origin API through a Next.js rewrite.** `/api/v1/*` on the Next.js origin is rewritten to the backend.
+  *(Since Sprint 1 a streaming route handler replaces the rewrite, with the same same-origin design:
+  `frontend/lib/server/api-proxy.ts`, [`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md).)*
   The browser talks to one origin, so the refresh cookie (`HttpOnly; Secure; SameSite=Strict;
   Path=/api/v1/auth`) and the CSRF header work without cross-origin requests. Browsers accept `Secure` cookies on
   `http://localhost`. In production, a reverse proxy serves both origins under one host (R1).

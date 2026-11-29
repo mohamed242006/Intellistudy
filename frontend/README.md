@@ -33,11 +33,28 @@ npm ci
 npm run dev            # http://localhost:3000  (use "localhost", which is in the backend's CORS/CSRF allowlist)
 ```
 
-`/api/v1/*` is rewritten to the backend (same origin), so the refresh cookie and CSRF header work.
-Set `INTELLISTUDY_API_ORIGIN` (server-side only, see `.env.example`) to point at another backend.
-**It is read when the app is built:** `next build` writes the rewrite target into `.next/`, so a production build made
-without it talks to `http://127.0.0.1:8000` whatever `next start` is given. Set it for `next build`, not only for
-`next start`.
+`/api/v1/*` is served on the same origin by a proxy route (`app/api/v1/[...path]/route.ts`, logic in
+`lib/server/api-proxy.ts`) that streams each request to the backend, so the refresh cookie and CSRF header work.
+Set `INTELLISTUDY_API_ORIGIN` (server-side only, see `.env.example`) to point at another backend. The proxy reads it
+when the server starts (`next dev` or `next start`); `next build` also checks it, and an end-to-end build without it
+fails.
+
+## Security: the API proxy and the Content Security Policy
+
+Both are Sprint 1 work; reasons and measurements are in
+[`../docs/SPRINT1_SECURITY_REPORT.md`](../docs/SPRINT1_SECURITY_REPORT.md).
+
+- **Proxy** (`lib/server/api-proxy.ts`), replacing the former `next.config.ts` rewrite:
+  - streams bodies in both directions with backpressure (the rewrite kept a whole copy of each upload in memory);
+  - refuses an upload without a bearer token, or a declared body over the route's limit, before reading a byte;
+  - forwards an allowlist of headers plus the client address Next.js recorded (`X-Forwarded-For`), which the backend
+    believes only from `INTELLISTUDY_TRUSTED_PROXIES`;
+  - forwards only `/api/v1/` paths; passes the backend's answer through as it is, without the `server` banner.
+  Tests: `tests/unit/api-proxy.test.ts`.
+- **CSP** (`middleware.ts`, `lib/server/csp.ts`): a fresh nonce per page response, `'strict-dynamic'`, no
+  `'unsafe-inline'` scripts, `'unsafe-eval'` only under `next dev`. Pages are therefore rendered per request
+  (`app/layout.tsx`). The middleware leaves `/api/` alone, because a middleware would make Next.js copy request
+  bodies. Tests: `tests/e2e/security.spec.ts`; the rest of the E2E suite runs under the same policy.
 
 ## Checks
 
@@ -58,7 +75,7 @@ The end-to-end suite starts a throwaway backend with `scripts/e2e-backend.sh`:
   real code;
 - the real rate limits;
 - explicit ports only: `scripts/e2e-backend.sh` and `scripts/e2e-frontend.sh` refuse a missing target and port 8000,
-  and the frontend script checks the built rewrite before starting. The temporary directory and processes are removed
+  and the frontend script checks that the build serves `/api/v1` through the proxy route before starting. The temporary directory and processes are removed
   on exit.
 
 Upload fixtures (PDF, PPTX, DOCX, an empty PDF and a damaged PDF) are generated into a temporary directory by
@@ -68,10 +85,10 @@ It uses the repository's `.venv` Python when present; set `E2E_PYTHON` to choose
 
 ## Uploads, brand assets and motion
 
-- **Upload size.** One file per request, up to the backend's `max_upload_bytes` (100 MB). The `/api/v1` rewrite is a
-  Next.js proxy, and Next.js 15 cuts proxied request bodies at `experimental.middlewareClientMaxBodySize` (default
-  10 MB), so `next.config.ts` raises it to the per-file limit plus 1 MiB of multipart framing. Both numbers live in
-  `features/upload/limits.ts`. Before sending, the browser checks the extension, the size and the file signature
+- **Upload size.** One file per request, up to the backend's `max_upload_bytes` (100 MB). The `/api/v1` proxy route
+  accepts an upload of up to the per-file limit plus 1 MiB of multipart framing and streams it without a copy (until
+  Sprint 1 a rewrite did this, and Next.js 15 cut its bodies at 10 MB unless `middlewareClientMaxBodySize` was raised).
+  Both numbers live in `features/upload/limits.ts`. Before sending, the browser checks the extension, the size and the file signature
   (`%PDF-` or a ZIP container for DOCX/PPTX); the backend repeats every check and stays authoritative.
 - **Brand assets.** `public/brand/intellistudy-logo.svg` and `public/images/intellistudy-background.webp` are
   **placeholders** (no final logo or background exists yet). Replace the files at the same paths. The paths are set in

@@ -50,7 +50,8 @@ one at a time and confirming the tests fail (11 for M5 alone).
 
 Owners and milestones confirmed 2026-11-25 in [`RELEASE_READINESS_PLAN.md`](RELEASE_READINESS_PLAN.md). Planned
 security work beyond these gates (threat model update, authorization matrix, abuse and concurrency limits, a load
-baseline) is Sprint 1 in the [`README.md` roadmap](../README.md#roadmap). Its fixes are not made yet.
+baseline) was Sprint 1: [`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md) (one High finding fixed: sign-in
+limits were shared by every user behind the frontend; no Critical).
 
 ## Status
 

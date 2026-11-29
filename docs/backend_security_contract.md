@@ -249,8 +249,12 @@ string extracted from them (which later reaches LLM prompts).
 | Action | Limit |
 |---|---|
 | `POST /auth/login` | 5 / minute per IP and 5 / minute per account (plus JWT-13 lockout) |
-| `POST /auth/register` | 3 / hour per IP |
+| `POST /auth/register` | 3 / hour per IP; 200 / hour site-wide (Sprint 1) |
 | `POST /auth/refresh` | 30 / hour per user |
+| `POST /auth/change-password` | 5 / hour per user (Sprint 1) |
+| `POST /courses` | 30 / hour per user (Sprint 1) |
+| `POST /courses/{id}/conversations` | 60 / hour per user (Sprint 1) |
+| `POST /documents/{id}/retry` | 10 / hour per user (Sprint 1) |
 | Upload | 20 files / hour per user; at most 5 queued ingest jobs per user |
 | Chat message | 20 / minute per user |
 | Summary generation | 10 / hour per user |
@@ -260,6 +264,11 @@ string extracted from them (which later reaches LLM prompts).
 
 Exceeding a limit returns 429 with `Retry-After` and is logged (SEC-09). The demo uses an in-process limiter; any
 multi-process or multi-instance deployment MUST move limiter state to a shared store (Redis) before going live.
+"Per IP" is the client address: the peer, or the last `X-Forwarded-For` entry when the peer is a configured trusted
+proxy (`INTELLISTUDY_TRUSTED_PROXIES`, default loopback); IPv6 is keyed by its /64. The edge proxy of a deployment
+MUST overwrite `X-Forwarded-For` with the real client address. A summary request that a concurrent identical request
+already started is deduplicated by the database and uses no rate-limit slot. Reasons for each value:
+[`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md) section 6.
 
 ### 9b. Transport and HTTP hardening
 

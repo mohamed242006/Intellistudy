@@ -59,6 +59,12 @@ Every milestone started with an approved release gate, and ended on a green CI r
 Two CI runs failed during close-out (#10, #12), both on flaky tests: a CPU-timing ratio, and a Chroma check that used
 approximate search to list stored records. Both tests were stabilised; runs #11 and #13 are green.
 
+## Phase 4: Sprint 1, security and resilience (28-29 November 2026)
+
+Threat model, live authorization sweep, fixes with regression tests, and a before/after load baseline on an isolated
+local stack: [`SPRINT1_SECURITY_REPORT.md`](SPRINT1_SECURITY_REPORT.md). One High finding (per-IP sign-in limits were
+global behind the Next.js proxy) and six Medium findings fixed; no Critical. Not committed at the time of writing.
+
 ## Next (planned, not started)
 
 | Phase | Content | Gate |
@@ -66,7 +72,6 @@ approximate search to list stored records. Both tests were stabilised; runs #11 
 | **R1** production readiness | HTTPS and HSTS, client addresses behind a proxy, shared rate-limit store, secret management, alerting, backups; frontend renders model text as plain text | before any cloud deployment |
 | **P1** public readiness | privacy notice and recorded consent for the AI provider, account deletion | before any non-team user |
 | **M6** quality | repair split words in PDFs at ingestion, better quiz yield, question flagging | team decision |
-| **Sprint 1** security and resilience | threat model, authorization matrix, abuse controls, concurrency limits, load baseline, before/after report (rate limiting, parser defenses and security regression tests already exist) | - |
 | **Sprint 2** mastery data model | topic taxonomy, mastery events and scores, confidence, endpoints, migrations | - |
 | **Sprint 3** adaptive learning UX | mastery dashboard, weak-topic cards, personalized practice quizzes, progress | after Sprint 2 and acceptance of [T-7](TEAM_DECISION_T-7.md) (proposed) |
 | **Sprint 4** audio MVP | audio upload, transcription with timestamps, indexing, audio citations | - |

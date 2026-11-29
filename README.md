@@ -48,7 +48,7 @@ cp .env.example .env        # never commit .env
 python -c "import secrets; print(secrets.token_urlsafe(32))"   # put into INTELLISTUDY_JWT_SECRET
 # optional: INTELLISTUDY_DEEPSEEK_API_KEY=... (without it, AI features answer "llm_unavailable")
 python -m backend.app.db.migrate
-uvicorn --factory backend.app.main:create_app --host 127.0.0.1 --port 8000
+uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000/docs` for the interactive API. Run the tests with:
@@ -109,21 +109,24 @@ Status key: **Exists** means built and tested today. **Partial** means some of i
 ### Sprint 1: Security and resilience
 
 Scope: an authorized, defensive assessment of the local system only. All tests are non-destructive and run on an
-isolated local stack with its own test database; no external system or third-party service is tested.
+isolated local stack with its own test database; no external system or third-party service is tested. Done
+2026-11-28/29: findings, fixes, measurements and the remaining risks are in
+[`docs/SPRINT1_SECURITY_REPORT.md`](docs/SPRINT1_SECURITY_REPORT.md). "Exists" here means built and tested on
+localhost; it is not a claim of production readiness (the R1 items remain).
 
-| Item | Status | What exists today, and what is missing |
+| Item | Status | What exists now, and what is left |
 |---|---|---|
-| Threat model | Partial | [`docs/backend_security_contract.md`](docs/backend_security_contract.md) sets threat priorities (P0 cross-user leakage and IDOR first) and traces rules to threats (Appendix A). An OWASP Top 10 and LLM Top 10 review is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md). Missing: the Next.js frontend and its proxy, and the features added after M5 (combined summaries, multi-file selection). |
-| Authorization matrix | Partial | The ownership model and isolation rules are in the contract. Route-wide cross-user tests are in `backend/tests/test_g5_security.py`. Missing: a single route-by-role table (roles: student and admin; an admin can't read student data). |
-| Upload and proxy authentication order | Not started | The Next.js upload proxy accepts a body of up to 101 MiB before the backend checks authentication. The backend itself streams uploads and stops at its limit. |
-| Course, conversation and retry limits | Not started | Today: login lockout, a daily token budget per user, and at most 5 queued processing jobs per user. Not limited: creating courses and conversations, and retrying a failed document (beyond the 5-job queue). |
-| Rate limiting | Exists (single process) | An in-process limiter covers login, registration, refresh, upload, chat, summaries, quizzes and attempts, and answers 429 with `Retry-After`. A shared store for several processes is an R1 item. |
-| Atomic generation deduplication | Partial | Generation runs on one background runner. A summary request reuses a running job for the same document, or an identical in-flight combined summary, but the check and the insert are separate steps, so two concurrent requests can both create a job. Missing: an atomic check, and a per-user cap on concurrent generation. |
-| CSP and security headers | Partial | The backend sends `nosniff`, `no-referrer`, `X-Frame-Options: DENY` and a strict CSP (`backend/app/core/middleware.py`). The frontend sends the same first three plus a `Permissions-Policy` (`frontend/next.config.ts`), but no Content Security Policy; CSP is planned in frontend milestone F4. HSTS belongs to the deployment (R1). |
-| ZIP-bomb and parser defenses | Exists | Built in M2: file type checked by content, decompression and entry-count limits, path-traversal and macro detection, and parsing in a sandbox with CPU, memory and time limits (`backend/tests/test_g2_upload.py`). |
-| Security regression tests | Exists for the backend | The 298 M1-M5 release-gate tests (`backend/tests/test_g1_*` … `test_g5_*`), 15 combined-summary tests (`test_g6_*`, no gate document) and a static-rule meta-test run in CI. Sprint 1 adds a test for each new finding. |
-| Controlled load baseline | Not started | Planned with Locust or k6 against the isolated stack, in steps (for example 1, 10, 25, 50 users), with AI calls served by the deterministic test provider. No scripts or results exist; the only performance figures are the single-user timings above. |
-| Before/after report | Not started | Needs the load baseline and the fixes above. |
+| Threat model | Exists | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md): data flow, assets, trust boundaries (including the Next.js proxy), attack surface, abuse cases, test plan. |
+| Authorization matrix | Exists | In the threat model (section 7). Evidence: the route-wide unit test (`test_g5_security.py`) and a live sweep of the isolated stack (`security/authz_sweep.py`: 44 operations, 0 violations, mixed id arrays included). |
+| Upload and proxy authentication order | Exists | `/api/v1` goes through a streaming route handler instead of the rewrite: unauthenticated or oversized uploads are refused before a byte is read, bodies are backpressured (with a stalled backend, 4.3 MiB accepted instead of 90 MiB), and the client address reaches the backend. The 100 MB per-file limit is unchanged. |
+| Course, conversation and retry limits | Exists | New per-user limits: course creation 30/h, conversation creation 60/h, document retry 10/h, password change 5/h; registration also 200/h site-wide. |
+| Rate limiting | Exists (single process) | Per-IP limits now see each browser user's address (they were global behind the proxy: finding S1-01). A forged `X-Forwarded-For` can still escape them while Next.js is reached directly; the deployment's edge proxy must overwrite it (R1). A shared store for several processes is also R1. |
+| Atomic generation deduplication | Exists | Migration 0009: partial unique indexes decide which concurrent identical request creates the job; only that one is charged. Measured: 10 logical operations created 45 jobs before, 10 after. One background runner, so no per-user concurrency cap was needed. |
+| CSP and security headers | Exists | A nonce-based CSP on every page (`frontend/middleware.ts`), enforced; the whole E2E suite runs under it with no violation. HSTS belongs to the TLS proxy (R1). |
+| ZIP-bomb and parser defenses | Exists | M2 defenses plus Sprint 1: symlink entries and NUL-byte member names rejected, low-threshold tests for every archive limit, an output-size test, embedded and nested objects. |
+| Security regression tests | Exists | M1-M5 gate tests plus 31 new backend tests (`test_s1_*`), 9 proxy unit tests and 4 browser tests (`security.spec.ts`). |
+| Controlled load baseline | Exists | `security/loadtest/` (Locust): read, control and generation-admission flows at 1/10/25/50 users, a 100-user read spike and recovery, with the provider mocked. Every local target met: 0% read errors, read p95 ≤ 9 ms. |
+| Before/after report | Exists | [`docs/SPRINT1_SECURITY_REPORT.md`](docs/SPRINT1_SECURITY_REPORT.md). Open decisions: the lockout trade-off (S1-10) and registration behind a shared campus network (S1-15). |
 
 ### Sprint 2: Mastery data model
 

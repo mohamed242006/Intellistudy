@@ -76,7 +76,9 @@ work, though, is more than a text notice:
    confirmed; this plan accepted; M5 marked approved.
 2. **R1: production readiness (group A), before any cloud deployment.**
    1. Record the topology decision: one worker, or PostgreSQL + Chroma server + Redis.
-   2. TLS at the proxy, HSTS, HTTP redirect; trusted-proxy client IP (F-M2-13).
+   2. TLS at the proxy, HSTS, HTTP redirect; trusted-proxy client IP (F-M2-13). Since Sprint 1 the backend reads the
+      client address from `INTELLISTUDY_TRUSTED_PROXIES`; the edge proxy must overwrite `X-Forwarded-For` with the
+      real address, or per-IP limits can be escaped (S1-01b in `SPRINT1_SECURITY_REPORT.md`).
    3. Shared rate-limiter store if more than one process.
    4. Cloud CORS origins; JWT secret in a secret manager with a rotation plan; SEC-10 rehearsal.
    5. Alerting on security events (lockouts, refresh reuse, ownership mismatches, tripwires); database and vector
