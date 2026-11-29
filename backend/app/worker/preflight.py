@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import re
+import stat
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,7 +18,7 @@ UNSUPPORTED = "unsupported_type"
 TYPE_MISMATCH = "type_mismatch"
 PASSWORD_PROTECTED = "password_protected"
 MACRO_DOCUMENT = "macro_document"
-ARCHIVE_REJECTED = "archive_rejected"  # ZIP bomb, traversal names, overlapping entries, too many entries
+ARCHIVE_REJECTED = "archive_rejected"  # ZIP bomb, traversal names, overlapping or symlink entries, too many entries
 TOO_MANY_PAGES = "too_many_pages"
 CORRUPTED = "corrupted"
 
@@ -60,7 +61,13 @@ def inspect_ooxml(path: Path, kind: str, limits: ZipLimits, max_pages: int) -> s
         if len(infos) > limits.max_entries:
             return ARCHIVE_REJECTED
         names = [i.filename for i in infos]
-        if len(set(names)) != len(names) or any(_bad_name(n) for n in names):
+        # orig_filename is the name as stored: zipfile cuts ``filename`` at a NUL byte (and on Windows rewrites
+        # backslashes), so a NUL or a backslash is only visible in the original (Sprint 1)
+        if len(set(names)) != len(names) or any(_bad_name(i.orig_filename) or _bad_name(i.filename) for i in infos):
+            return ARCHIVE_REJECTED
+        # a symbolic-link entry has no place in an Office document (Sprint 1): the parsers read members by name and
+        # never extract them, so this is defence in depth against a future extracting reader
+        if any(stat.S_ISLNK(i.external_attr >> 16) for i in infos):
             return ARCHIVE_REJECTED
         if any(i.flag_bits & 0x1 for i in infos):
             return PASSWORD_PROTECTED  # ZIP-level encryption
