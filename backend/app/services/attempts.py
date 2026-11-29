@@ -43,6 +43,7 @@ from backend.app.db.models import (
     User,
 )
 from backend.app.services.ai_container import AIContainer
+from backend.app.services.mastery import record_attempt_evidence
 from backend.app.services.ownership import get_owned, is_canonical_id
 from backend.app.services.retrieval import ready_document_ids
 
@@ -245,6 +246,8 @@ class AttemptService:
                 raise _conflict("attempt_expired", "This attempt expired because the quiz was regenerated.")
             self._require_ready(session, user, quiz)
             results = self._grade(session, user, attempt)
+            # mastery evidence in the same transaction: graded and recorded together, or neither (Sprint 2)
+            record_attempt_evidence(session, self._clock, attempt, results)
         except Exception:
             session.rollback()  # the claim is undone; the attempt stays in progress
             raise

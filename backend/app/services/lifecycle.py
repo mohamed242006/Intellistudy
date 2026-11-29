@@ -23,6 +23,7 @@ from backend.app.db.models import (
     QuizStatus,
     Summary,
 )
+from backend.app.services.topics import prune_orphan_topics
 
 
 def clear_questions(session: Session, quiz_id: str) -> None:
@@ -80,3 +81,4 @@ def on_document_purged(session: Session, document: Document) -> None:
         quiz.status, quiz.invalid_reason, quiz.question_count = QuizStatus.INVALID.value, "source_deleted", 0
         quiz.notice = "A source document was deleted. Regenerate this quiz to use it again."
     session.flush()
+    prune_orphan_topics(session, document.course_id)  # Sprint 2: their mastery events went with the attempts

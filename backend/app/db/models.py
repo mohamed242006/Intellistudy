@@ -393,6 +393,10 @@ class QuizQuestion(UUIDPrimaryKey, Base):
     topic: Mapped[str] = mapped_column(String(80), nullable=False)
     difficulty: Mapped[str] = mapped_column(String(8), nullable=False)
     cognitive_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: canonical course topic of ``topic`` (Sprint 2, migration 0010); NULL until mapped, or for an empty label.
+    #: Deliberately not a foreign key: adding one would rebuild this table in SQLite and cascade into the answer keys
+    #: (see the migration); topics are pruned only when no question refers to them.
+    topic_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
 
 
 class QuizAnswerKey(UUIDPrimaryKey, Base):
@@ -493,3 +497,74 @@ class AttemptResult(UUIDPrimaryKey, Base):
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)  # model text, shown as "generated" (D5-6)
     rationale_chosen: Mapped[str | None] = mapped_column(Text, nullable=True)
     citation: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+
+
+# ------------------------------------------------------------------------------------------- Sprint 2: mastery
+class CourseTopic(UUIDPrimaryKey, Timestamps, Base):
+    """A topic inside one course (docs/MASTERY_MODEL.md section 4). Never shared between courses or users; deleted with
+    the course, or pruned when no question or evidence refers to it any more."""
+
+    __tablename__ = "course_topics"
+    __table_args__ = (
+        UniqueConstraint("course_id", "normalized_key", name="uq_course_topics_course_key"),
+        Index("ix_course_topics_owner_course", "owner_id", "course_id"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    canonical_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    normalized_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
+
+
+class TopicAlias(UUIDPrimaryKey, Base):
+    """A raw topic label seen on a question, and the topic it maps to (audit; future reviewed merges)."""
+
+    __tablename__ = "topic_aliases"
+    __table_args__ = (
+        UniqueConstraint("course_id", "raw_label", name="uq_topic_aliases_course_label"),
+        Index("ix_topic_aliases_topic_id", "topic_id"),
+    )
+
+    topic_id: Mapped[str] = mapped_column(String(36), ForeignKey("course_topics.id", ondelete="CASCADE"),
+                                          nullable=False)
+    course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    raw_label: Mapped[str] = mapped_column(String(80), nullable=False)
+    normalized_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class MasteryEvent(UUIDPrimaryKey, Base):
+    """One graded answer of a submitted attempt, as mastery evidence (docs/MASTERY_MODEL.md section 5). Written in the
+    submission transaction (or by the backfill), never updated; exactly one per attempt result (unique constraint).
+    Holds ids and the grading facts only: no question text, answer or evidence text."""
+
+    __tablename__ = "mastery_events"
+    __table_args__ = (
+        UniqueConstraint("attempt_result_id", name="uq_mastery_events_attempt_result"),
+        Index("ix_mastery_events_owner_course_topic", "owner_id", "course_id", "topic_id", "observed_at"),
+        Index("ix_mastery_events_attempt_id", "attempt_id"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    topic_id: Mapped[str] = mapped_column(String(36), ForeignKey("course_topics.id", ondelete="CASCADE"), nullable=False)
+    quiz_id: Mapped[str] = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False)
+    attempt_id: Mapped[str] = mapped_column(String(36), ForeignKey("quiz_attempts.id", ondelete="CASCADE"),
+                                            nullable=False)
+    attempt_result_id: Mapped[str] = mapped_column(String(36), ForeignKey("attempt_results.id", ondelete="CASCADE"),
+                                                   nullable=False)
+    question_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    answered: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    earned_points: Mapped[float] = mapped_column(Float, nullable=False)
+    possible_points: Mapped[float] = mapped_column(Float, nullable=False)
+    question_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(8), nullable=False)
+    cognitive_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    evidence_version: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)

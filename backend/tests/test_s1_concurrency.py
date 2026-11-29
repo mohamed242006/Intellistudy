@@ -203,7 +203,9 @@ class Migration0009Tests(CourseSummaryCase):
                         {"id": str(uuid.uuid4()), "s": sid, "o": self.a_id, "d": document_id, "p": position})
             session.commit()
         _migrate_to(url, "head")
-        self.assertEqual(_revision(url), "0009_atomic_generation_dedup")
+        from backend.app.db.migrate import head_revision
+
+        self.assertEqual(_revision(url), head_revision())  # 0009 and every later migration
         with self.db() as session:
             statuses = list(session.scalars(select(GenerationJob.status).where(
                 GenerationJob.document_id == self.deck_id).order_by(GenerationJob.created_at)))

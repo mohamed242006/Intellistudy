@@ -53,6 +53,7 @@ from backend.app.services.lifecycle import clear_questions, delete_attempts, exp
 from backend.app.services.ownership import get_owned
 from backend.app.services.retrieval import ScopedRetrieval, ready_document_ids
 from backend.app.services.sources import Section, SourceUnavailable, load_sections
+from backend.app.services.topics import prune_orphan_topics, resolve_topic
 from backend.app.services.usage import BudgetExhausted, MeteredLLM, UsageLedger
 
 logger = logging.getLogger(__name__)
@@ -356,8 +357,11 @@ class GenerationService:
 
     def delete_quiz(self, session: Session, user: User, quiz_id: str) -> None:
         quiz = get_owned(session, Quiz, quiz_id, user.id, resource="quiz")
-        delete_attempts(session, quiz.id)  # M5 D5-5
+        delete_attempts(session, quiz.id)  # M5 D5-5; their mastery events cascade with the results (Sprint 2)
+        course_id = quiz.course_id
         session.delete(quiz)  # questions, answer keys, sources and jobs cascade
+        session.flush()
+        prune_orphan_topics(session, course_id)  # no topic outlives the questions and evidence it came from
         session.commit()
 
 
@@ -567,9 +571,12 @@ class GenerationRunner:
             for position, candidate in enumerate(result.questions, start=1):
                 if not set(candidate.document_ids) <= set(sources):  # by construction; kept as a tripwire
                     raise _Discard
+                topic_id = resolve_topic(session, self._clock, owner_id=owner_id, course_id=course_id,
+                                         label=candidate.topic)  # Sprint 2: the course topic of this question
                 question = QuizQuestion(quiz_id=quiz_id, owner_id=owner_id, position=position, type=candidate.type,
                                         stem=candidate.stem, options=candidate.options, topic=candidate.topic,
-                                        difficulty=candidate.difficulty, cognitive_level=candidate.cognitive_level)
+                                        difficulty=candidate.difficulty, cognitive_level=candidate.cognitive_level,
+                                        topic_id=topic_id)
                 session.add(question)
                 session.flush()
                 session.add(QuizAnswerKey(question_id=question.id, quiz_id=quiz_id, owner_id=owner_id,
