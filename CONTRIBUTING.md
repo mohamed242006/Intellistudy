@@ -14,7 +14,7 @@ pip install uv && uv pip install -r requirements.lock.txt     # the pinned, audi
 cp .env.example .env                                           # .env is git-ignored: never commit it
 python -c "import secrets; print(secrets.token_urlsafe(32))"   # paste as INTELLISTUDY_JWT_SECRET in .env
 python -m backend.app.db.migrate                               # create / upgrade the database
-uvicorn --factory backend.app.main:create_app --host 127.0.0.1 --port 8000
+uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000
 ```
 
 The interactive API documentation is at `http://127.0.0.1:8000/docs` (demo profile only). Without a DeepSeek key the

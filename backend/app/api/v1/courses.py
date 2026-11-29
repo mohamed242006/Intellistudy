@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 
-from backend.app.api.deps import CurrentUser, DbSession
+from backend.app.api.deps import CurrentUser, DbSession, get_rate_limiter
 from backend.app.api.v1.schemas import CourseCreate, CourseList, CourseOut, CourseUpdate
+from backend.app.core.ratelimit import LIMITS, RateLimiter, enforce
 from backend.app.db.models import Course
 from backend.app.services import courses as course_service
 from backend.app.services.documents import DocumentService
@@ -27,7 +28,9 @@ def _out(course: Course) -> CourseOut:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=CourseOut)
-def create_course(body: CourseCreate, user: CurrentUser, session: DbSession) -> CourseOut:
+def create_course(body: CourseCreate, user: CurrentUser, session: DbSession,
+                  limiter: Annotated[RateLimiter, Depends(get_rate_limiter)]) -> CourseOut:
+    enforce(limiter, LIMITS["course:create"], user.id, actor=user.id)  # S1-07
     course = course_service.create_course(session, user, name=body.name, code=body.code, description=body.description)
     return _out(course)
 

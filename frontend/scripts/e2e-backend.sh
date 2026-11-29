@@ -74,6 +74,6 @@ fi
 "$PY" -I "$REPO/frontend/tests/e2e/fixtures/stub_llm.py" "$LLM_PORT" &
 STUB_PID=$!
 "$PY" -m backend.app.db.migrate >/dev/null
-"$PY" -m uvicorn --factory backend.app.main:create_app --host 127.0.0.1 --port "$PORT" --log-level warning &
+"$PY" -m uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port "$PORT" --log-level warning &
 API_PID=$!
 wait "$API_PID"

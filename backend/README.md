@@ -26,7 +26,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"   # paste as INTELL
 # "llm_unavailable")
 
 python -m backend.app.db.migrate           # create / upgrade the SQLite database
-uvicorn --factory backend.app.main:create_app --host 127.0.0.1 --port 8000
+uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000
 ```
 
 Then open `http://127.0.0.1:8000/api/v1/health` or the interactive docs at `/docs` (disabled in `prod`).

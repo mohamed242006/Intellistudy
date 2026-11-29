@@ -18,7 +18,7 @@ The automated version of the same flow, with a scripted model, is G5-E2E-01 (`ba
 
 ```bash
 python -m backend.app.db.migrate
-uvicorn --factory backend.app.main:create_app --host 127.0.0.1 --port 8000 2>&1 | tee ~/demo_run.log
+uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000 2>&1 | tee ~/demo_run.log
 ```
 
 In a second terminal:

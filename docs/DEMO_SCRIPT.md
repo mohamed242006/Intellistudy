@@ -11,7 +11,7 @@ run in one terminal and were taken from the recorded demo run ([`DEMO_RUNBOOK.md
    ```bash
    cd ~/Downloads/Intellistudy-project/Intellistudy && source .venv/bin/activate
    python -m backend.app.db.migrate
-   uvicorn --factory backend.app.main:create_app --host 127.0.0.1 --port 8000 2>&1 | tee ~/demo_run.log
+   uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000 2>&1 | tee ~/demo_run.log
    ```
 
 2. In the demo terminal, define the helpers (from the repository root, with `.venv` active):

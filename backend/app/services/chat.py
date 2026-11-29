@@ -135,6 +135,7 @@ class ChatService:
     # ------------------------------------------------------------------------------------ conversations
     def create_conversation(self, session: Session, user: User, course_id: str, title: str | None) -> Conversation:
         course, _ = self._scoped.resolve_scope(session, user, course_id)
+        enforce(self._limiter, LIMITS["conversation:create"], user.id, actor=user.id)  # S1-07, after the 404 check
         conversation = Conversation(owner_id=user.id, course_id=course.id,
                                     title=(title or "New conversation").strip()[:200] or "New conversation")
         session.add(conversation)

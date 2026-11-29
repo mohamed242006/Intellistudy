@@ -7,6 +7,7 @@ live (contract 9a). Exceeding a limit raises ``ApiError(429)`` with ``Retry-Afte
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import threading
 import time
@@ -43,6 +44,12 @@ LIMITS: dict[str, Limit] = {
     "attempt:start": Limit("attempt:start", 30, 3600),  # start and retry-missed (M5 D5-9)
     "attempt:answer": Limit("attempt:answer", 600, 3600),
     "attempt:submit": Limit("attempt:submit", 30, 3600),
+    # Sprint 1 (S1-01, S1-06, S1-07, S1-08); reasons in docs/SPRINT1_SECURITY_REPORT.md, section "Rate-limit policy"
+    "register:global": Limit("register:global", 200, 3600),  # ceiling if X-Forwarded-For is spoofed (Next.js exposed)
+    "password:user": Limit("password:user", 5, 3600),  # each call runs Argon2id (64 MiB) at least once
+    "course:create": Limit("course:create", 30, 3600),
+    "conversation:create": Limit("conversation:create", 60, 3600),
+    "retry:user": Limit("retry:user", 10, 3600),  # each retry is a full sandboxed parse on the shared worker
 }
 
 
@@ -86,9 +93,44 @@ class InMemoryRateLimiter:
             del self._events[k]
 
 
+def _address(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        address = ipaddress.ip_address(value.strip().strip("[]"))
+    except ValueError:
+        return None
+    mapped = getattr(address, "ipv4_mapped", None)
+    return mapped or address
+
+
 def client_ip(request: Request) -> str:
-    """The peer address. Behind a reverse proxy this must be replaced by trusted-proxy handling (cloud deployment)."""
-    return request.client.host if request.client else "unknown"
+    """The client's address (S1-01).
+
+    The peer address, unless the peer is a configured trusted proxy (``INTELLISTUDY_TRUSTED_PROXIES``, default the
+    loopback addresses where the Next.js proxy runs): then the last ``X-Forwarded-For`` entry, the address that proxy
+    saw. A malformed value falls back to the peer. Only the last entry is used: anything before it was written by the
+    client and proves nothing.
+    """
+    peer = request.client.host if request.client else "unknown"
+    settings = getattr(request.app.state, "settings", None)
+    trusted = getattr(settings, "trusted_proxies", ())
+    peer_address = _address(peer)
+    if peer_address is None or not trusted:
+        return peer
+    if not any(peer_address in ipaddress.ip_network(entry, strict=False) for entry in trusted):
+        return peer
+    forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
+    candidate = _address(forwarded.split(",")[-1]) if forwarded.strip() else None
+    return str(candidate) if candidate is not None else peer
+
+
+def limit_key(ip: str) -> str:
+    """The rate-limit key for an address: IPv6 by its /64 (one subscriber gets a whole /64 to rotate through)."""
+    address = _address(ip)
+    if address is None:
+        return ip
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
 
 
 def enforce(limiter: RateLimiter, limit: Limit, key: str, *, actor: str = "") -> None:

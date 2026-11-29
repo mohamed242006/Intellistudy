@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     # --- HTTP ------------------------------------------------------------------------------------------------
     cors_origins: Annotated[tuple[str, ...], NoDecode] = DEFAULT_CORS_ORIGINS
     max_json_body_bytes: int = Field(default=64 * 1024, gt=0)  # HTTP-06
+    # Peers whose X-Forwarded-For is believed (S1-01): the Next.js server that proxies /api/v1 runs on the same host,
+    # so without this every browser user shares one address and the per-IP login and registration limits become
+    # global. Exact addresses or CIDR ranges; an empty value trusts no one. A deployment's edge proxy MUST overwrite
+    # (not append to) X-Forwarded-For with the real client address (R1).
+    trusted_proxies: Annotated[tuple[str, ...], NoDecode] = ("127.0.0.1", "::1")
     docs_enabled: bool | None = None  # None = on in demo/test, off in prod (HTTP-05)
 
     # --- authentication (used from M1) -----------------------------------------------------------------------
@@ -152,6 +157,27 @@ class Settings(BaseSettings):
                 raise ValueError("wildcard CORS origins are not allowed (contract HTTP-02)")
             if not origin.startswith(("http://", "https://")):
                 raise ValueError(f"CORS origin must be an absolute http(s) origin: {origin!r}")
+        return value
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _split_proxies(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(part.strip() for part in value.split(",") if part.strip())
+        return value
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _valid_proxies(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        import ipaddress
+
+        for entry in value:
+            try:
+                network = ipaddress.ip_network(entry, strict=False)
+            except ValueError:
+                raise ValueError(f"trusted proxy must be an IP address or CIDR range: {entry!r}") from None
+            if network.prefixlen == 0:
+                raise ValueError("trusting every address as a proxy is not allowed")
         return value
 
     @model_validator(mode="after")

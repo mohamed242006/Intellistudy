@@ -165,6 +165,7 @@ class DocumentService:
         document = self.get(session, user, document_id)
         if document.status != DocumentStatus.FAILED.value:
             raise ApiError(409, "Only failed documents can be retried.", code="not_failed")
+        enforce(self._limiter, LIMITS["retry:user"], user.id, actor=user.id)  # S1-06: a retry is a full parse
         if self._active_jobs(session, user) >= self._settings.max_queued_jobs_per_user:
             raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
         document.status, document.progress, document.error_code = DocumentStatus.QUEUED.value, 0, None

@@ -21,7 +21,7 @@ from backend.app.api.v1.schemas import (
     UserOut,
 )
 from backend.app.core.errors import ApiError
-from backend.app.core.ratelimit import LIMITS, RateLimiter, client_ip, enforce
+from backend.app.core.ratelimit import LIMITS, RateLimiter, client_ip, enforce, limit_key
 from backend.app.db.models import User
 from backend.app.services.auth import AuthService, SessionTokens, normalize_email
 
@@ -57,7 +57,9 @@ def _user_out(user: User) -> UserOut:
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserOut)
 def register(body: RegisterRequest, request: Request, session: DbSession, auth: Auth, limiter: Limiter) -> UserOut:
-    enforce(limiter, LIMITS["register:ip"], client_ip(request))
+    ip = client_ip(request)
+    enforce(limiter, LIMITS["register:ip"], limit_key(ip), actor=ip)
+    enforce(limiter, LIMITS["register:global"], "all", actor=ip)
     user = auth.register(session, email=body.email, name=body.name, password=body.password)
     return _user_out(user)
 
@@ -66,7 +68,7 @@ def register(body: RegisterRequest, request: Request, session: DbSession, auth: 
 def login(body: LoginRequest, request: Request, response: Response, session: DbSession, auth: Auth,
           limiter: Limiter) -> TokenResponse:
     ip = client_ip(request)
-    enforce(limiter, LIMITS["login:ip"], ip)
+    enforce(limiter, LIMITS["login:ip"], limit_key(ip), actor=ip)
     enforce(limiter, LIMITS["login:account"], normalize_email(body.email), actor=ip)
     tokens = auth.login(session, email=body.email, password=body.password, ip=ip)
     return _token_response(response, tokens)
@@ -106,7 +108,8 @@ def me(user: CurrentUser) -> UserOut:
 
 @router.post("/change-password", response_model=TokenResponse)
 def change_password(body: ChangePasswordRequest, request: Request, response: Response, user: CurrentUser,
-                    session: DbSession, auth: Auth) -> TokenResponse:
+                    session: DbSession, auth: Auth, limiter: Limiter) -> TokenResponse:
+    enforce(limiter, LIMITS["password:user"], user.id, actor=user.id)  # before any Argon2 work (S1-08)
     tokens = auth.change_password(session, user, current=body.current_password, new=body.new_password,
                                   ip=client_ip(request))
     return _token_response(response, tokens)
