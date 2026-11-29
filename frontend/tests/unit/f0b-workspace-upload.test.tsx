@@ -71,7 +71,9 @@ describe("GF0B-10 Course Workspace", () => {
     expect(within(details).getByText("48")).toBeVisible();
     expect(within(details).getByRole("button", { name: "Download" })).toBeVisible();
     expect(within(details).queryByRole("button", { name: "Retry" })).toBeNull();
-    expect(document.body.textContent).not.toMatch(/mastery|Topics found|OCR/i);
+    // Sprint 3: a link to the mastery dashboard, never a mastery number on the workspace.
+    expect(document.body.textContent).not.toMatch(/mastery[: ]+\d|\d+\s*%\s*mastery|Topics found|OCR/i);
+    expect(screen.getByRole("link", { name: "Mastery" })).toHaveAttribute("href", expect.stringMatching(/\/courses\/[^/]+\/mastery$/));
     expect(within(details).getByRole("link", { name: "Generate quiz" })).toHaveAttribute("href", `/courses/${COURSE_ID}/quizzes?document=${ready.id}`);
     expect(screen.getByRole("link", { name: "Ask your materials" })).toHaveAttribute("href", `/courses/${COURSE_ID}/chat`);
     // a summary exists, so (and only then) the panel offers to open it

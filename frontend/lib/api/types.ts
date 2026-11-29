@@ -39,3 +39,15 @@ export type AttemptResults = components["schemas"]["AttemptResults"];
 export type ResultQuestion = components["schemas"]["ResultQuestion"];
 export type SavedAnswer = components["schemas"]["SavedAnswer"];
 export type AnswerOut = components["schemas"]["AnswerOut"];
+
+export type TopicList = components["schemas"]["TopicList"];
+export type CourseMasteryOut = components["schemas"]["CourseMasteryOut"];
+export type TopicMasteryOut = components["schemas"]["TopicMasteryOut"];
+export type TopicDetailOut = components["schemas"]["TopicDetailOut"];
+export type EvidenceOut = components["schemas"]["EvidenceOut"];
+export type PracticePlanOut = components["schemas"]["PracticePlanOut"];
+export type TopicEligibilityOut = components["schemas"]["TopicEligibilityOut"];
+export type PlannedTopic = components["schemas"]["PlannedTopic"];
+export type PracticePlanSnapshot = components["schemas"]["PracticePlanSnapshot"];
+export type PersonalizedQuizCreate = components["schemas"]["PersonalizedQuizCreate"];
+export type PersonalizedQuizOut = components["schemas"]["PersonalizedQuizOut"];

@@ -61,7 +61,9 @@ describe("GF2-01 GF2-02 GF2-03 GF2-04 course quizzes", () => {
     expect(link).toHaveTextContent("MidtermReady7 questions");
     expect(screen.getByRole("link", { name: /Draft/ })).toHaveTextContent("Generating");
     expect(screen.getByRole("link", { name: /Broken/ })).toHaveTextContent("Failed");
-    expect(document.body.textContent).not.toMatch(/secret-model-name|mastery|%/);
+    // Sprint 3: the page links to the mastery dashboard, but never shows a mastery number or percentage itself.
+    expect(document.body.textContent).not.toMatch(/secret-model-name|mastery[: ]+\d|%/i);
+    expect(screen.getByTestId("practice-choices")).toHaveTextContent(/Retry missed/);
     expect(b.calls.find((c) => c.path.endsWith("/quizzes"))!.search).toBe("?limit=50&offset=0");
   });
 

@@ -30,4 +30,9 @@ export const queryKeys = {
   attemptList: (quizId: string, limit: number = ATTEMPT_PAGE_SIZE) => ["attempts", quizId, { limit }] as const,
   attempt: (attemptId: string) => ["attempt", attemptId] as const,
   attemptResults: (attemptId: string) => ["attempt-results", attemptId] as const,
+  /** Mastery is derived from graded answers: every submit invalidates the whole family (`mastery()`). */
+  mastery: () => ["mastery"] as const,
+  courseMastery: (courseId: string) => ["mastery", courseId, "course"] as const,
+  topicMastery: (courseId: string, topicId: string) => ["mastery", courseId, "topic", topicId] as const,
+  practicePlan: (courseId: string, params: Record<string, unknown>) => ["mastery", courseId, "plan", params] as const,
 };

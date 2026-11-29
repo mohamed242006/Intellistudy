@@ -148,6 +148,9 @@ export function Workspace({ courseId }: { courseId: string }) {
             <ButtonLink href={`${base}/chat`} leadingIcon={<Icon name="message" size={16} />}>
               {WORKSPACE.ask}
             </ButtonLink>
+            <ButtonLink href={`${base}/mastery`} variant="secondary" leadingIcon={<Icon name="target" size={16} />}>
+              {WORKSPACE.mastery}
+            </ButtonLink>
             <Button variant="ghost" onClick={() => setRenaming(true)}>
               {COURSE_COPY.rename}
             </Button>

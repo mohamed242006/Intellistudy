@@ -46,4 +46,5 @@ export const WORKSPACE = {
   // misc
   courseActions: "Course actions",
   ask: "Ask your materials",
+  mastery: "Mastery",
 } as const;

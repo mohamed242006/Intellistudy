@@ -12,7 +12,8 @@ import { Icon } from "@/design-system/icons/Icon";
 import { useCourse } from "@/features/courses/hooks";
 import { ResourceNotFound } from "@/features/shell/components/ResourceNotFound";
 import { ApiError } from "@/lib/api/errors";
-import type { AttemptResults, ResultQuestion } from "@/lib/api/types";
+import type { AttemptResults, QuizDetail, ResultQuestion } from "@/lib/api/types";
+import { MasteryUpdateNote, PersonalizedNote } from "@/features/mastery/components/PersonalizedNote";
 import { useRetryAfter } from "@/lib/hooks/use-retry-after";
 import { useAttempt, useQuiz, useResults, useRetryMissed, useStartAttempt } from "../hooks";
 import { quizError } from "../messages";
@@ -99,10 +100,10 @@ function ReviewLoader({ attemptId }: { attemptId: string }) {
       </div>
     );
   }
-  return <Review key={attemptId} results={results.data} quizTitle={quiz.data?.title ?? ""} courseName={course.data?.name ?? ""} quizHref={quizHref} />;
+  return <Review key={attemptId} results={results.data} quiz={quiz.data} quizTitle={quiz.data?.title ?? ""} courseName={course.data?.name ?? ""} quizHref={quizHref} />;
 }
 
-function Review({ results, quizTitle, courseName, quizHref }: { results: AttemptResults; quizTitle: string; courseName: string; quizHref: string }) {
+function Review({ results, quiz, quizTitle, courseName, quizHref }: { results: AttemptResults; quiz: QuizDetail | undefined; quizTitle: string; courseName: string; quizHref: string }) {
   const router = useRouter();
   const retry = useRetryMissed(results);
   const resume = useStartAttempt(results.quiz_id);
@@ -142,6 +143,8 @@ function Review({ results, quizTitle, courseName, quizHref }: { results: Attempt
               </ul>
             </div>
           ) : null}
+          {quiz ? <PersonalizedNote quiz={quiz} /> : null}
+          {quiz ? <MasteryUpdateNote courseId={quiz.course_id} /> : null}
           <div role="alert" className="empty:sr-only">
             {problem ? <Notice tone="warning" title={quizError(problem)} /> : null}
           </div>

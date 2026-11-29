@@ -22,6 +22,7 @@ import { useAttempts, useDeleteQuiz, useQuiz, useRegenerateQuiz, useStartAttempt
 import { generationFailure, quizError } from "../messages";
 import { FIGMA, PROVISIONAL } from "../strings";
 import { QuizStatusTag } from "./QuizListPage";
+import { PersonalizedNote } from "@/features/mastery/components/PersonalizedNote";
 
 export const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -97,6 +98,7 @@ function QuizPageInner({ quizId }: { quizId: string }) {
             <QuizStatusTag status={data.status} />
             {data.status === "ready" ? <span className="text-body-sm text-fg-secondary">{PROVISIONAL.questionsCount(data.question_count)}</span> : null}
           </span>
+          <PersonalizedNote quiz={data} />
           <SourceFiles ids={data.source_document_ids} names={new Map(files.documents.map((d) => [d.id, d.file_name]))} />
         </div>
         <div className="flex flex-wrap gap-3">

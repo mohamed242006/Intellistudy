@@ -18,6 +18,8 @@ import { takeHandoff } from "@/features/documents/handoff";
 import { SELECTION_COPY, prune } from "@/features/documents/selection";
 import { ApiError } from "@/lib/api/errors";
 import type { DocumentOut, QuizOut } from "@/lib/api/types";
+import { isPersonalized } from "@/features/mastery/components/PersonalizedNote";
+import { CHOICES, PERSONALIZED } from "@/features/mastery/strings";
 import { relativeTime } from "@/lib/format/format";
 import { useNow } from "@/lib/format/use-now";
 import { useRetryAfter } from "@/lib/hooks/use-retry-after";
@@ -108,6 +110,22 @@ export function QuizListPage({ courseId }: { courseId: string }) {
         ) : null}
       </section>
 
+      <section aria-labelledby="choices-heading" data-testid="practice-choices" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6">
+        <h2 id="choices-heading" className="text-title text-fg">
+          {CHOICES.title}
+        </h2>
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-body-sm text-fg-secondary">
+          <li>{CHOICES.normal}</li>
+          <li>
+            {CHOICES.personalized}{" "}
+            <Link href={`/courses/${encodeURIComponent(courseId)}/mastery`} className="text-label text-fg-link hover:underline">
+              {CHOICES.personalizedLink}
+            </Link>
+          </li>
+          <li>{CHOICES.retry}</li>
+        </ul>
+      </section>
+
       <section aria-labelledby="quizzes-heading" className="flex flex-col gap-4">
         <h2 id="quizzes-heading" className="text-h2 text-fg">
           {PROVISIONAL.quizzes}
@@ -152,6 +170,7 @@ function QuizRow({ quiz, now }: { quiz: QuizOut; now: Date }) {
       <span className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 text-title break-words text-fg">{quiz.title}</span>
         <QuizStatusTag status={quiz.status} />
+        {isPersonalized(quiz) ? <Tag tone="accent">{PERSONALIZED.listTag}</Tag> : null}
       </span>
       <span className="text-caption text-fg-secondary">{meta}</span>
     </Link>

@@ -164,6 +164,7 @@ export function useSubmitAttempt(attempt: Pick<AttemptDetail, "id" | "quiz_id">)
       client.setQueryData(queryKeys.attemptResults(attempt.id), results);
       void client.invalidateQueries({ queryKey: queryKeys.attempt(attempt.id) });
       void client.invalidateQueries({ queryKey: queryKeys.attemptsOf(attempt.quiz_id) });
+      void client.invalidateQueries({ queryKey: queryKeys.mastery() }); // a submit is new mastery evidence
     },
   });
 }
