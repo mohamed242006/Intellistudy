@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -11,7 +12,10 @@ export const metadata: Metadata = {
   description: "Study from your own materials.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Every page is rendered per request, so Next.js can put this response's CSP nonce on its scripts (middleware.ts,
+  // Sprint 1 S1-09). A prerendered page would carry no nonce and its scripts would be blocked.
+  await connection();
   return (
     <html lang="en" className={inter.variable}>
       <body className="font-sans antialiased">
