@@ -225,7 +225,9 @@ class SchemaGuardTests(CourseSummaryCase):
         _migrate_to(url, "0007_quiz_attempts", down=True)  # the schema the dev database had before this change
         self.assertEqual(_revision(url), "0007_quiz_attempts")
         _migrate_to(url, "head")
-        self.assertEqual(_revision(url), "0008_course_summaries")
+        from backend.app.db.migrate import head_revision
+
+        self.assertEqual(_revision(url), head_revision())  # 0008 and every later migration
         self.assertEqual(self.get_summary(self.a, self.a_token, self.deck_id).json()["sections"], single["sections"])
         self.assertEqual(self.get_quiz(self.a, self.a_token, quiz["id"]).json()["id"], quiz["id"])
         self.assertEqual(self.combined_ok([self.pdf_id, self.deck_id])["status"], "ready")

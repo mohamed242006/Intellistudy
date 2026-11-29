@@ -11,18 +11,21 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from ai.answering.llm import LLMError
 from backend.app.core.clock import Clock
 from backend.app.core.config import Settings
 from backend.app.core.errors import ApiError, not_found
+from backend.app.core.logging import security_event
 from backend.app.core.ratelimit import LIMITS, RateLimiter, enforce
 from backend.app.db.models import (
     Course,
@@ -59,6 +62,17 @@ MAX_QUIZ_DOCUMENTS = 20
 #: documents in one combined summary: the same ceiling as a quiz; the token budget estimate bounds the total text
 MAX_SUMMARY_DOCUMENTS = 20
 QUIZ_NOTICE = "Your materials supported {count} good questions instead of the {requested} requested."
+
+
+def course_summary_key(document_ids: Sequence[str]) -> str:
+    """Identity of a combined-summary request: its ordered document ids (S1-05; mirrored in migration 0009)."""
+    return hashlib.sha256("|".join(document_ids).encode("ascii")).hexdigest()
+
+
+def _deduplicated(session: Session, user: User, target: str, target_id: str) -> None:
+    """A concurrent identical request won the partial unique index (S1-05): undo this one, keep the winner's job."""
+    session.rollback()
+    security_event("generation_deduplicated", level=logging.INFO, user_id=user.id, target=target, target_id=target_id)
 
 
 def _llm_unavailable() -> ApiError:
@@ -101,12 +115,25 @@ class GenerationService:
         if stored is not None and not regenerate:
             return 200, self._view_or_fail(session, user, document)  # T-4: no job, no model call, no budget use
         if self._active_job(session, user, document_id=document.id) is None:
-            self._admit(session, user, LIMITS["summary:user"])
-            sections = load_sections(session, self._ai, user.id, document.course_id, document.id)
-            self._ledger.check(session, user.id, estimated=summaries.estimate_tokens(
-                sections, self._settings.summary_batch_tokens, self._settings.summary_max_tokens))
-            session.add(GenerationJob(owner_id=user.id, course_id=document.course_id, kind=GenerationKind.SUMMARY.value,
-                                      document_id=document.id, status=JobStatus.QUEUED.value))
+            self._require_provider()
+            document_id, course_id = document.id, document.course_id
+            # Claim first, charge second (S1-05): the partial unique index decides which concurrent identical request
+            # creates the job; only that one then uses a rate-limit slot and passes the budget check.
+            session.add(GenerationJob(owner_id=user.id, course_id=course_id, kind=GenerationKind.SUMMARY.value,
+                                      document_id=document_id, status=JobStatus.QUEUED.value))
+            try:
+                session.flush()
+            except IntegrityError:
+                _deduplicated(session, user, "summary", document_id)
+                return 202, self._view_or_fail(session, user, document)
+            try:
+                enforce(self._limiter, LIMITS["summary:user"], user.id, actor=user.id)
+                sections = load_sections(session, self._ai, user.id, course_id, document_id)
+                self._ledger.check(session, user.id, estimated=summaries.estimate_tokens(
+                    sections, self._settings.summary_batch_tokens, self._settings.summary_max_tokens))
+            except BaseException:
+                session.rollback()  # no job without admission
+                raise
             session.commit()
             self._runner.notify()
         return 202, self._view_or_fail(session, user, document)
@@ -176,33 +203,44 @@ class GenerationService:
         existing = self._active_course_summary(session, user, course.id, requested)
         if existing is not None:
             return 200, existing  # a repeated request does not start a second generation (CAC-02)
-        self._admit(session, user, LIMITS["summary:user"])
-        sections = [s for d in requested for s in load_sections(session, self._ai, user.id, course.id, d)]
-        self._ledger.check(session, user.id, estimated=summaries.estimate_tokens(
-            sections, self._settings.summary_batch_tokens, self._settings.summary_max_tokens))
+        self._require_provider()
         names = [owned[d].file_name for d in requested]
         default_title = f"Summary of {len(requested)} files" if len(requested) > 1 else f"Summary of {names[0]}"
-        summary = CourseSummary(owner_id=user.id, course_id=course.id, title=((title or "").strip() or default_title)[:200],
-                                status=CourseSummaryStatus.GENERATING.value, sections=[], citations=[], warnings=[])
-        session.add(summary)
-        session.flush()
-        session.add_all(CourseSummarySource(summary_id=summary.id, owner_id=user.id, document_id=d, position=i)
-                        for i, d in enumerate(requested))
-        session.add(GenerationJob(owner_id=user.id, course_id=course.id, kind=GenerationKind.COURSE_SUMMARY.value,
-                                  course_summary_id=summary.id, status=JobStatus.QUEUED.value))
-        session.commit()
+        course_id = course.id
+        summary = CourseSummary(owner_id=user.id, course_id=course_id, title=((title or "").strip() or default_title)[:200],
+                                status=CourseSummaryStatus.GENERATING.value, sections=[], citations=[], warnings=[],
+                                dedupe_key=course_summary_key(requested))
+        try:  # claim first, charge second (S1-05), as for a single summary
+            session.add(summary)
+            session.flush()
+        except IntegrityError:
+            _deduplicated(session, user, "course_summary", course_id)
+            winner = self._active_course_summary(session, user, course_id, requested)
+            if winner is None:  # pragma: no cover - the winner finished between our insert and this read
+                raise
+            return 200, winner
+        try:
+            enforce(self._limiter, LIMITS["summary:user"], user.id, actor=user.id)
+            sections = [s for d in requested for s in load_sections(session, self._ai, user.id, course_id, d)]
+            self._ledger.check(session, user.id, estimated=summaries.estimate_tokens(
+                sections, self._settings.summary_batch_tokens, self._settings.summary_max_tokens))
+            session.add_all(CourseSummarySource(summary_id=summary.id, owner_id=user.id, document_id=d, position=i)
+                            for i, d in enumerate(requested))
+            session.add(GenerationJob(owner_id=user.id, course_id=course_id, kind=GenerationKind.COURSE_SUMMARY.value,
+                                      course_summary_id=summary.id, status=JobStatus.QUEUED.value))
+            session.commit()
+        except BaseException:
+            session.rollback()  # no summary row, sources or job without admission
+            raise
         self._runner.notify()
         return 202, summary
 
     def _active_course_summary(self, session: Session, user: User, course_id: str, document_ids: Sequence[str]
                                ) -> CourseSummary | None:
-        wanted = list(document_ids)
-        for candidate in session.scalars(select(CourseSummary).where(
-                CourseSummary.owner_id == user.id, CourseSummary.course_id == course_id,
-                CourseSummary.status == CourseSummaryStatus.GENERATING.value)):
-            if self.course_summary_sources(session, candidate) == wanted:
-                return candidate
-        return None
+        return session.scalars(select(CourseSummary).where(
+            CourseSummary.owner_id == user.id, CourseSummary.course_id == course_id,
+            CourseSummary.status == CourseSummaryStatus.GENERATING.value,
+            CourseSummary.dedupe_key == course_summary_key(list(document_ids)))).first()
 
     def course_summary_sources(self, session: Session, summary: CourseSummary) -> list[str]:
         return list(session.scalars(select(CourseSummarySource.document_id).where(
@@ -268,9 +306,14 @@ class GenerationService:
         clear_questions(session, quiz.id)
         quiz.status, quiz.invalid_reason, quiz.error_code, quiz.notice = QuizStatus.GENERATING.value, None, None, None
         quiz.question_count = 0
+        quiz_key = quiz.id
         session.add(GenerationJob(owner_id=user.id, course_id=quiz.course_id, kind=GenerationKind.QUIZ.value,
-                                  quiz_id=quiz.id, status=JobStatus.QUEUED.value))
-        session.commit()
+                                  quiz_id=quiz_key, status=JobStatus.QUEUED.value))
+        try:
+            session.commit()
+        except IntegrityError:  # the questions cleared above are restored by the rollback
+            _deduplicated(session, user, "quiz", quiz_key)
+            return get_owned(session, Quiz, quiz_key, user.id, resource="quiz")
         self._runner.notify()
         return quiz
 
@@ -283,9 +326,12 @@ class GenerationService:
             sections, count, batch_questions=settings.quiz_batch_questions, context_tokens=settings.quiz_context_tokens,
             max_tokens=settings.quiz_max_tokens))
 
-    def _admit(self, session: Session, user: User, limit: Any) -> None:
+    def _require_provider(self) -> None:
         if self._ai.provider is None:
             raise _llm_unavailable()
+
+    def _admit(self, session: Session, user: User, limit: Any) -> None:
+        self._require_provider()
         enforce(self._limiter, limit, user.id, actor=user.id)
 
     def list_quizzes(self, session: Session, user: User, course_id: str, *, limit: int, offset: int) -> list[Quiz]:

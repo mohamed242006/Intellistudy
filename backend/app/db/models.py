@@ -234,12 +234,25 @@ class GenerationKind(StrEnum):
     COURSE_SUMMARY = "course_summary"
 
 
+ACTIVE_SUMMARY_JOB = text("kind = 'summary' AND status IN ('queued', 'running')")
+ACTIVE_QUIZ_JOB = text("quiz_id IS NOT NULL AND status IN ('queued', 'running')")
+GENERATING_KEYED = text("status = 'generating' AND dedupe_key IS NOT NULL")
+
+
 class GenerationJob(UUIDPrimaryKey, Timestamps, Base):
     """Background summary / quiz generation (M4 gate D-2). Carries ids only; the runner re-loads everything with its
     owner. A summary job belongs to its document, a quiz job to its quiz: deleting either deletes the job (T-1..T-3)."""
 
     __tablename__ = "generation_jobs"
-    __table_args__ = (Index("ix_generation_jobs_status", "status"), Index("ix_generation_jobs_owner_id", "owner_id"))
+    __table_args__ = (
+        Index("ix_generation_jobs_status", "status"),
+        Index("ix_generation_jobs_owner_id", "owner_id"),
+        # Sprint 1, S1-05 (migration 0009): the database, not a check-then-insert, guarantees one job in flight
+        Index("uq_generation_jobs_active_summary", "document_id", unique=True, sqlite_where=ACTIVE_SUMMARY_JOB,
+              postgresql_where=ACTIVE_SUMMARY_JOB),
+        Index("uq_generation_jobs_active_quiz", "quiz_id", unique=True, sqlite_where=ACTIVE_QUIZ_JOB,
+              postgresql_where=ACTIVE_QUIZ_JOB),
+    )
 
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
@@ -288,7 +301,12 @@ class CourseSummary(UUIDPrimaryKey, Timestamps, Base):
     it contains that document's text."""
 
     __tablename__ = "course_summaries"
-    __table_args__ = (Index("ix_course_summaries_owner_id", "owner_id"), Index("ix_course_summaries_course_id", "course_id"))
+    __table_args__ = (
+        Index("ix_course_summaries_owner_id", "owner_id"),
+        Index("ix_course_summaries_course_id", "course_id"),
+        Index("uq_course_summaries_generating", "owner_id", "course_id", "dedupe_key", unique=True,
+              sqlite_where=GENERATING_KEYED, postgresql_where=GENERATING_KEYED),
+    )
 
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     course_id: Mapped[str] = mapped_column(String(36), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
@@ -302,6 +320,8 @@ class CourseSummary(UUIDPrimaryKey, Timestamps, Base):
     chunk_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     generated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    #: SHA-256 of the ordered document ids while generating (S1-05); NULL for a duplicate left by the pre-0009 race
+    dedupe_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class CourseSummarySource(UUIDPrimaryKey, Base):
