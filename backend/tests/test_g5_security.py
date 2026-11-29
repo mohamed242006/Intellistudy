@@ -62,6 +62,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/v1/attempts/{attempt_id}/submit"): None,
     ("GET", "/api/v1/attempts/{attempt_id}/results"): None,
     ("POST", "/api/v1/attempts/{attempt_id}/retry-missed"): None,
+    # Sprint 2: topics and mastery (read-only)
+    ("GET", "/api/v1/courses/{course_id}/topics"): None,
+    ("GET", "/api/v1/courses/{course_id}/mastery"): None,
+    ("GET", "/api/v1/courses/{course_id}/mastery/topics/{topic_id}"): None,
 }
 PUBLIC = {("GET", "/api/v1/health"), ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"),
           ("POST", "/api/v1/auth/refresh"), ("POST", "/api/v1/auth/logout")}
@@ -92,7 +96,19 @@ class SecurityCase(M5Case):
         self.ids = {"course_id": self.a_course, "document_id": self.doc_cells,
                     "conversation_id": conversation.json()["id"], "quiz_id": self.quiz["id"],
                     "attempt_id": self.current["id"], "question_id": self.current["questions"][0]["id"],
-                    "summary_id": combined.json()["id"]}
+                    "summary_id": combined.json()["id"],
+                    "topic_id": self.a_topic()}
+
+    def a_topic(self) -> str:
+        """A topic of A's course with evidence (the submitted attempt above created it)."""
+        from sqlalchemy import select
+
+        from backend.app.db.models import MasteryEvent
+
+        with self.db() as session:
+            topic_id = session.scalar(select(MasteryEvent.topic_id).where(MasteryEvent.owner_id == self.a_id).limit(1))
+        assert topic_id is not None
+        return str(topic_id)
 
     def operations(self) -> set[tuple[str, str]]:
         spec = self.app.openapi()

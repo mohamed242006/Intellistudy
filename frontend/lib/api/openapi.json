@@ -543,6 +543,50 @@
         "title": "CitationOut",
         "type": "object"
       },
+      "Contributions": {
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "recency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recency"
+          },
+          "stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stability"
+          }
+        },
+        "required": [
+          "accuracy",
+          "recency",
+          "stability"
+        ],
+        "title": "Contributions",
+        "type": "object"
+      },
       "ConversationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -732,6 +776,132 @@
           "offset"
         ],
         "title": "CourseList",
+        "type": "object"
+      },
+      "CourseMasteryOut": {
+        "properties": {
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "formative_only": {
+            "const": true,
+            "default": true,
+            "title": "Formative Only",
+            "type": "boolean"
+          },
+          "insufficient_evidence_topics": {
+            "title": "Insufficient Evidence Topics",
+            "type": "integer"
+          },
+          "latest_evidence_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Evidence At"
+          },
+          "measured_topics": {
+            "title": "Measured Topics",
+            "type": "integer"
+          },
+          "needs_review_topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Needs Review Topics",
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "score_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_topics",
+                  "not_enough_topics",
+                  "low_coverage"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Reason"
+          },
+          "scoring_model_version": {
+            "title": "Scoring Model Version",
+            "type": "string"
+          },
+          "strongest_topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Strongest Topics",
+            "type": "array"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicMasteryOut"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
+          "total_topics": {
+            "title": "Total Topics",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course_id",
+          "scoring_model_version",
+          "computed_at",
+          "score",
+          "score_reason",
+          "confidence",
+          "coverage",
+          "total_topics",
+          "measured_topics",
+          "insufficient_evidence_topics",
+          "latest_evidence_at",
+          "strongest_topics",
+          "needs_review_topics",
+          "topics"
+        ],
+        "title": "CourseMasteryOut",
         "type": "object"
       },
       "CourseOut": {
@@ -1188,6 +1358,70 @@
           "ready_at"
         ],
         "title": "DocumentOut",
+        "type": "object"
+      },
+      "EvidenceOut": {
+        "properties": {
+          "attempt_id": {
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "difficulty": {
+            "title": "Difficulty",
+            "type": "string"
+          },
+          "difficulty_weight": {
+            "title": "Difficulty Weight",
+            "type": "number"
+          },
+          "earned_points": {
+            "title": "Earned Points",
+            "type": "number"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "possible_points": {
+            "title": "Possible Points",
+            "type": "number"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "question_type": {
+            "title": "Question Type",
+            "type": "string"
+          },
+          "quiz_id": {
+            "title": "Quiz Id",
+            "type": "string"
+          },
+          "repeat": {
+            "title": "Repeat",
+            "type": "boolean"
+          },
+          "repeat_weight": {
+            "title": "Repeat Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "observed_at",
+          "quiz_id",
+          "attempt_id",
+          "question_id",
+          "earned_points",
+          "possible_points",
+          "question_type",
+          "difficulty",
+          "difficulty_weight",
+          "repeat",
+          "repeat_weight"
+        ],
+        "title": "EvidenceOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2379,6 +2613,301 @@
           "expires_in"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "TopicDetailOut": {
+        "properties": {
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "formative_only": {
+            "const": true,
+            "default": true,
+            "title": "Formative Only",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_total": {
+            "title": "Items Total",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "scoring_model_version": {
+            "title": "Scoring Model Version",
+            "type": "string"
+          },
+          "topic": {
+            "$ref": "#/components/schemas/TopicMasteryOut"
+          }
+        },
+        "required": [
+          "course_id",
+          "scoring_model_version",
+          "computed_at",
+          "topic",
+          "items",
+          "items_total",
+          "limit",
+          "offset"
+        ],
+        "title": "TopicDetailOut",
+        "type": "object"
+      },
+      "TopicList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TopicOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset"
+        ],
+        "title": "TopicList",
+        "type": "object"
+      },
+      "TopicMasteryOut": {
+        "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "consistency": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consistency"
+          },
+          "contributions": {
+            "$ref": "#/components/schemas/Contributions"
+          },
+          "distinct_questions": {
+            "title": "Distinct Questions",
+            "type": "integer"
+          },
+          "earned_points": {
+            "title": "Earned Points",
+            "type": "integer"
+          },
+          "evidence_count": {
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "freshness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness"
+          },
+          "last_practiced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Practiced At"
+          },
+          "minimum_questions": {
+            "title": "Minimum Questions",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "possible_points": {
+            "title": "Possible Points",
+            "type": "integer"
+          },
+          "question_count": {
+            "title": "Question Count",
+            "type": "integer"
+          },
+          "quiz_count": {
+            "title": "Quiz Count",
+            "type": "integer"
+          },
+          "recent_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Accuracy"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "enum": [
+              "insufficient_evidence",
+              "needs_review",
+              "developing",
+              "strong"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          },
+          "trend": {
+            "enum": [
+              "improving",
+              "stable",
+              "declining",
+              "insufficient_evidence"
+            ],
+            "title": "Trend",
+            "type": "string"
+          },
+          "weighted_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted Accuracy"
+          },
+          "weighted_earned": {
+            "title": "Weighted Earned",
+            "type": "number"
+          },
+          "weighted_possible": {
+            "title": "Weighted Possible",
+            "type": "number"
+          }
+        },
+        "required": [
+          "topic_id",
+          "name",
+          "status",
+          "score",
+          "confidence",
+          "evidence_count",
+          "distinct_questions",
+          "minimum_questions",
+          "earned_points",
+          "possible_points",
+          "weighted_earned",
+          "weighted_possible",
+          "weighted_accuracy",
+          "recent_accuracy",
+          "consistency",
+          "freshness",
+          "trend",
+          "attempt_count",
+          "quiz_count",
+          "question_count",
+          "last_practiced_at",
+          "contributions"
+        ],
+        "title": "TopicMasteryOut",
+        "type": "object"
+      },
+      "TopicOut": {
+        "properties": {
+          "evidence_count": {
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "question_count": {
+            "title": "Question Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "question_count",
+          "evidence_count"
+        ],
+        "title": "TopicOut",
         "type": "object"
       },
       "TopicScore": {
@@ -3626,6 +4155,123 @@
         ]
       }
     },
+    "/api/v1/courses/{course_id}/mastery": {
+      "get": {
+        "operationId": "get_course_mastery_api_v1_courses__course_id__mastery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseMasteryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Course Mastery",
+        "tags": [
+          "mastery"
+        ]
+      }
+    },
+    "/api/v1/courses/{course_id}/mastery/topics/{topic_id}": {
+      "get": {
+        "operationId": "get_topic_mastery_api_v1_courses__course_id__mastery_topics__topic_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Topic Mastery",
+        "tags": [
+          "mastery"
+        ]
+      }
+    },
     "/api/v1/courses/{course_id}/quizzes": {
       "get": {
         "operationId": "list_quizzes_api_v1_courses__course_id__quizzes_get",
@@ -3859,6 +4505,72 @@
         "tags": [
           "summaries",
           "quizzes"
+        ]
+      }
+    },
+    "/api/v1/courses/{course_id}/topics": {
+      "get": {
+        "operationId": "list_topics_api_v1_courses__course_id__topics_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Topics",
+        "tags": [
+          "mastery"
         ]
       }
     },

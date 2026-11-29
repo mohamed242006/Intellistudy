@@ -319,6 +319,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/mastery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Course Mastery */
+        get: operations["get_course_mastery_api_v1_courses__course_id__mastery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/mastery/topics/{topic_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Topic Mastery */
+        get: operations["get_topic_mastery_api_v1_courses__course_id__mastery_topics__topic_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/quizzes": {
         parameters: {
             query?: never;
@@ -349,6 +383,23 @@ export interface paths {
         put?: never;
         /** Request Course Summary */
         post: operations["request_course_summary_api_v1_courses__course_id__summaries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Topics */
+        get: operations["list_topics_api_v1_courses__course_id__topics_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -690,6 +741,15 @@ export interface components {
             /** Slide */
             slide: number | null;
         };
+        /** Contributions */
+        Contributions: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Recency */
+            recency: number | null;
+            /** Stability */
+            stability: number | null;
+        };
         /** ConversationCreate */
         ConversationCreate: {
             /** Title */
@@ -764,6 +824,49 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** CourseMasteryOut */
+        CourseMasteryOut: {
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Course Id */
+            course_id: string;
+            /** Coverage */
+            coverage: number;
+            /**
+             * Formative Only
+             * @default true
+             * @constant
+             */
+            formative_only: true;
+            /** Insufficient Evidence Topics */
+            insufficient_evidence_topics: number;
+            /** Latest Evidence At */
+            latest_evidence_at: string | null;
+            /** Measured Topics */
+            measured_topics: number;
+            /** Needs Review Topics */
+            needs_review_topics: string[];
+            /** Score */
+            score: number | null;
+            /** Score Reason */
+            score_reason: ("no_topics" | "not_enough_topics" | "low_coverage") | null;
+            /** Scoring Model Version */
+            scoring_model_version: string;
+            /** Strongest Topics */
+            strongest_topics: string[];
+            /** Topics */
+            topics: components["schemas"]["TopicMasteryOut"][];
+            /** Total Topics */
+            total_topics: number;
         };
         /** CourseOut */
         CourseOut: {
@@ -905,6 +1008,34 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** EvidenceOut */
+        EvidenceOut: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Difficulty Weight */
+            difficulty_weight: number;
+            /** Earned Points */
+            earned_points: number;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Possible Points */
+            possible_points: number;
+            /** Question Id */
+            question_id: string;
+            /** Question Type */
+            question_type: string;
+            /** Quiz Id */
+            quiz_id: string;
+            /** Repeat */
+            repeat: boolean;
+            /** Repeat Weight */
+            repeat_weight: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1296,6 +1427,105 @@ export interface components {
              * @constant
              */
             token_type: "bearer";
+        };
+        /** TopicDetailOut */
+        TopicDetailOut: {
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /** Course Id */
+            course_id: string;
+            /**
+             * Formative Only
+             * @default true
+             * @constant
+             */
+            formative_only: true;
+            /** Items */
+            items: components["schemas"]["EvidenceOut"][];
+            /** Items Total */
+            items_total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Scoring Model Version */
+            scoring_model_version: string;
+            topic: components["schemas"]["TopicMasteryOut"];
+        };
+        /** TopicList */
+        TopicList: {
+            /** Items */
+            items: components["schemas"]["TopicOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** TopicMasteryOut */
+        TopicMasteryOut: {
+            /** Attempt Count */
+            attempt_count: number;
+            /** Confidence */
+            confidence: ("low" | "medium" | "high") | null;
+            /** Consistency */
+            consistency: number | null;
+            contributions: components["schemas"]["Contributions"];
+            /** Distinct Questions */
+            distinct_questions: number;
+            /** Earned Points */
+            earned_points: number;
+            /** Evidence Count */
+            evidence_count: number;
+            /** Freshness */
+            freshness: number | null;
+            /** Last Practiced At */
+            last_practiced_at: string | null;
+            /** Minimum Questions */
+            minimum_questions: number;
+            /** Name */
+            name: string;
+            /** Possible Points */
+            possible_points: number;
+            /** Question Count */
+            question_count: number;
+            /** Quiz Count */
+            quiz_count: number;
+            /** Recent Accuracy */
+            recent_accuracy: number | null;
+            /** Score */
+            score: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "insufficient_evidence" | "needs_review" | "developing" | "strong";
+            /** Topic Id */
+            topic_id: string;
+            /**
+             * Trend
+             * @enum {string}
+             */
+            trend: "improving" | "stable" | "declining" | "insufficient_evidence";
+            /** Weighted Accuracy */
+            weighted_accuracy: number | null;
+            /** Weighted Earned */
+            weighted_earned: number;
+            /** Weighted Possible */
+            weighted_possible: number;
+        };
+        /** TopicOut */
+        TopicOut: {
+            /** Evidence Count */
+            evidence_count: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Question Count */
+            question_count: number;
         };
         /** TopicScore */
         TopicScore: {
@@ -2113,6 +2343,72 @@ export interface operations {
             };
         };
     };
+    get_course_mastery_api_v1_courses__course_id__mastery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseMasteryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_topic_mastery_api_v1_courses__course_id__mastery_topics__topic_id__get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+                topic_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_quizzes_api_v1_courses__course_id__quizzes_get: {
         parameters: {
             query?: {
@@ -2238,6 +2534,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CourseSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_topics_api_v1_courses__course_id__topics_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicList"];
                 };
             };
             /** @description Validation Error */
