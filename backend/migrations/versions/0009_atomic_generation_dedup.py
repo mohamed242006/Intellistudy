@@ -86,5 +86,7 @@ def downgrade() -> None:
     op.drop_index("uq_course_summaries_generating", table_name="course_summaries")
     op.drop_index("uq_generation_jobs_active_quiz", table_name="generation_jobs")
     op.drop_index("uq_generation_jobs_active_summary", table_name="generation_jobs")
-    with op.batch_alter_table("course_summaries") as batch:
-        batch.drop_column("dedupe_key")
+    # Native DROP COLUMN (SQLite 3.35+): no table rebuild. Batch mode rebuilt course_summaries (DROP TABLE), and with
+    # foreign keys on, that drop cascaded into course_summary_sources and generation_jobs and deleted them. The only
+    # index on the column (uq_course_summaries_generating) is dropped above, as DROP COLUMN requires.
+    op.drop_column("course_summaries", "dedupe_key")
