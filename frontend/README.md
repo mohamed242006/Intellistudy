@@ -155,6 +155,9 @@ Tests fail when either drifts from its source.
 
 ## Rules
 
+- **Back navigation:** every page with a `Breadcrumb` shows "Back to <parent>" above it. The target is the last
+  linked crumb (the logical parent), never browser history, so it works after a reload or from a bookmark.
+  `back={false}` leaves it out. The quiz-taking and review screens keep their own "Exit quiz".
 - **Tokens:** access tokens live in memory only; never in web storage or URLs.
 - **Model output:** server and model text is rendered as text, never as HTML (`dangerouslySetInnerHTML` is banned
   by lint and a test; F-M4-03 — Frontend Rendering Safety).

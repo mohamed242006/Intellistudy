@@ -171,3 +171,15 @@ test("S3-E2E-05 another user's mastery URL is the generic not-found state", asyn
     await other.close();
   }
 });
+
+test("S3-E2E-06 every page has a Back link to its parent: mastery → course → courses, also after a reload", async () => {
+  await page.goto(masteryUrl);
+  // reload once the page has loaded (a reload during session restore replays the rotated refresh token: see report)
+  await expect(page.getByRole("heading", { level: 1, name: "Mastery" })).toBeVisible();
+  await page.reload(); // no browser history needed: the target is the logical parent
+  await page.getByRole("link", { name: `Back to ${COURSE}` }).click();
+  await expect(page).toHaveURL(masteryUrl.replace(/\/mastery$/, ""));
+  await page.getByTestId("back-link").focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/#courses$/);
+});

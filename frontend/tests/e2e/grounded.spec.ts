@@ -288,6 +288,8 @@ test("GF1-11 GF1-23 GF1-25 deleting the conversation asks first; nothing is in w
   await dialog.getByRole("button", { name: "Delete conversation" }).click();
   await expect(page.getByRole("heading", { name: "No conversations yet" })).toBeVisible();
   await page.getByRole("link", { name: "Dashboard", exact: true }).filter({ visible: true }).click();
+  // on the Dashboard itself (not the chat page's breadcrumb or back link): the course card is still there
+  await expect(page.getByRole("heading", { name: "Your courses" })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(COURSE) })).toBeVisible(); // injected "delete the course" did nothing
   expect(await page.evaluate(() => window.localStorage.length === 0 && window.sessionStorage.length === 0 && document.cookie === "")).toBe(true);
   expect(dialogs).toEqual([]);
