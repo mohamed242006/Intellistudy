@@ -27,6 +27,9 @@ def make_settings(tmp: str | Path | None = None, **overrides: Any) -> Settings:
         # the contract's minimum Argon2id parameters (JWT-10): still real Argon2id, but fast enough for many logins
         "argon2_memory_kib": 19456,
         "argon2_time_cost": 2,
+        # the per-client API token bucket (core/capacity.py) is off in tests, as NoLimiter replaces the security
+        # limits: in-process tests send hundreds of requests a second. Capacity tests switch it on explicitly.
+        "api_rate_limit_enabled": False,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)

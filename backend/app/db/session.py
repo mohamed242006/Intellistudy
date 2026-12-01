@@ -11,10 +11,24 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 
-def create_db_engine(database_url: str, *, echo: bool = False) -> Engine:
-    """Create the engine. SQLite gets WAL, foreign keys and a busy timeout; other back ends use their defaults."""
+def create_db_engine(database_url: str, *, echo: bool = False, pool_size: int | None = None,
+                     pool_timeout: float | None = None) -> Engine:
+    """Create the engine. SQLite gets WAL, foreign keys and a busy timeout; other back ends use their defaults.
+
+    ``pool_size`` (the API passes ``Settings.db_pool_size``: one connection per API thread plus the runners) replaces
+    SQLAlchemy's default of 5 + 10 overflow. With fewer connections than threads, requests holding a connection could
+    wait for a thread while the threads waited for a connection (docs/PERFORMANCE_AND_CAPACITY.md). No overflow: the
+    pool is the bound. ``pool_timeout`` bounds the wait for a connection.
+    """
     url = make_url(database_url)
     kwargs: dict[str, Any] = {"echo": echo, "pool_pre_ping": True}
+    file_backed = not (url.get_backend_name() == "sqlite" and url.database in (None, "", ":memory:"))
+    if pool_size is not None and file_backed:
+        from backend.app.core.observability import TimedQueuePool  # times waits for a connection (metrics)
+
+        kwargs.update(poolclass=TimedQueuePool, pool_size=pool_size, max_overflow=0)
+    if pool_timeout is not None and file_backed:
+        kwargs["pool_timeout"] = pool_timeout
     if url.get_backend_name() == "sqlite":
         if url.database and url.database != ":memory:":
             Path(url.database).parent.mkdir(parents=True, exist_ok=True)

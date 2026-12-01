@@ -14,12 +14,13 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from fastapi import Request
 
 from backend.app.core.errors import ApiError
 from backend.app.core.logging import security_event
+from backend.app.core.metrics import REGISTRY
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,13 +113,24 @@ def client_ip(request: Request) -> str:
     """
     peer = request.client.host if request.client else "unknown"
     settings = getattr(request.app.state, "settings", None)
-    trusted = getattr(settings, "trusted_proxies", ())
+    return _resolve(peer, request.headers.getlist("x-forwarded-for"), getattr(settings, "trusted_proxies", ()))
+
+
+def client_ip_from_scope(scope: Any, settings: Any) -> str:
+    """:func:`client_ip` for ASGI middleware, which has the scope rather than a ``Request`` (same rules)."""
+    client = scope.get("client")
+    peer = client[0] if client else "unknown"
+    forwarded = [v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"x-forwarded-for"]
+    return _resolve(peer, forwarded, getattr(settings, "trusted_proxies", ()))
+
+
+def _resolve(peer: str, forwarded_values: list[str], trusted: Any) -> str:
     peer_address = _address(peer)
     if peer_address is None or not trusted:
         return peer
     if not any(peer_address in ipaddress.ip_network(entry, strict=False) for entry in trusted):
         return peer
-    forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
+    forwarded = ",".join(forwarded_values)
     candidate = _address(forwarded.split(",")[-1]) if forwarded.strip() else None
     return str(candidate) if candidate is not None else peer
 
@@ -137,6 +149,7 @@ def enforce(limiter: RateLimiter, limit: Limit, key: str, *, actor: str = "") ->
     """Raise 429 with ``Retry-After`` when ``key`` exceeded ``limit``."""
     wait = limiter.hit(limit, key)
     if wait > 0:
+        REGISTRY.inc("rate_limited_total", scope=limit.scope)  # scopes are a fixed vocabulary (LIMITS)
         security_event("rate_limited", scope=limit.scope, actor=actor or key)
         raise ApiError(429, "Too many requests. Try again later.", code="rate_limited",
                        headers={"Retry-After": str(math.ceil(wait))})

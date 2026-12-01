@@ -138,6 +138,38 @@ class Settings(BaseSettings):
     quiz_batch_questions: int = Field(default=10, ge=1, le=30)
     quiz_context_tokens: int = Field(default=5000, ge=500, le=30_000)  # source tokens per quiz call
     quiz_max_tokens: int = Field(default=3500, ge=200, le=8000)
+    # --- capacity, admission and backpressure (docs/PERFORMANCE_AND_CAPACITY.md) ---------------------------------
+    # Invariant (checked below): admitted request slots <= api_threads <= database connections. Before this, 40
+    # threads shared 15 pooled connections; a request holding a connection could wait for a thread held by requests
+    # waiting for a connection, until the 30 s pool timeout (measured collapse at 100 no-think users).
+    api_threads: int = Field(default=64, ge=8, le=200)  # anyio's thread pool, where every sync route runs
+    db_pool_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    admission_general_slots: int = Field(default=28, ge=1)  # concurrent ordinary API requests
+    # concurrent chat questions: each holds a thread (not a connection) while the provider answers; at 6, 34 of 40
+    # simultaneous questions were refused (E4), so the threads were raised to 64 to give chat 24 without taking any
+    # from ordinary requests (throughput peaked at about 10 concurrent requests anyway: one Python process)
+    admission_chat_slots: int = Field(default=24, ge=1)
+    admission_upload_slots: int = Field(default=4, ge=1)  # uploads being received at once (memory, disk, parsing)
+    admission_max_waiting: int = Field(default=256, ge=0)  # requests waiting for a slot, all classes together
+    admission_wait_seconds: float = Field(default=2.0, ge=0, le=30)  # then 503 with Retry-After
+    api_rate_limit_enabled: bool = True  # per-user token bucket in front of every API route (not /health)
+    api_rate_capacity: int = Field(default=60, ge=1)  # burst: a page load fetches about 10 resources at once
+    api_rate_per_second: float = Field(default=10.0, gt=0)  # sustained; a studying student averages under 1 a second
+    api_rate_ip_capacity: int = Field(default=120, ge=1)  # requests without a valid token, per client address
+    api_rate_ip_per_second: float = Field(default=20.0, gt=0)
+    max_queued_generation_jobs: int = Field(default=50, ge=1)  # all users; beyond it new generations get 503
+    max_active_generation_jobs_per_user: int = Field(default=3, ge=1)  # queued + running; beyond it 429
+    max_queued_processing_jobs: int = Field(default=100, ge=1)  # all users (per user: max_queued_jobs_per_user)
+    generation_job_timeout_seconds: float = Field(default=900.0, gt=0)  # no further provider call after it
+    # how long an admitted job may wait in its queue before it ends as queue_expired (never starts later, never calls
+    # the provider). Sized from the queue caps: 50 generations at the measured ~0.5 s each drain in under a minute with
+    # the stub; a real provider at several seconds a call drains the full queue in about 10-25 minutes.
+    generation_queue_max_wait_seconds: float = Field(default=1800.0, gt=0)
+    processing_queue_max_wait_seconds: float = Field(default=3600.0, gt=0)  # 100 queued, parse up to 600 s each
+    llm_retry_after_cap_seconds: float = Field(default=30.0, ge=0, le=300)  # longest provider Retry-After honoured
+    metrics_enabled: bool = False  # GET /internal/metrics, loopback peers only, never through the frontend proxy
+    allow_multiple_processes: bool = False  # limits and runners are per process; a second process is refused
+
     # Sprint 3: personalized practice quizzes (docs/TEAM_DECISION_T-7.md). Off until the team accepts T-7; plan
     # previews still explain what a student would need. Never affects grades or normal quizzes.
     personalized_practice_enabled: bool = False
@@ -182,6 +214,21 @@ class Settings(BaseSettings):
             if network.prefixlen == 0:
                 raise ValueError("trusting every address as a proxy is not allowed")
         return value
+
+    @model_validator(mode="after")
+    def _check_capacity(self) -> Settings:
+        """Every admitted request must find a thread, and every thread a database connection (no pool deadlock)."""
+        admitted = self.admission_general_slots + self.admission_chat_slots + self.admission_upload_slots
+        if admitted > self.api_threads:
+            raise ConfigurationError(
+                f"admission slots ({admitted}) exceed INTELLISTUDY_API_THREADS ({self.api_threads}); a request "
+                "admitted without a free thread would hold its database connection while it waits")
+        return self
+
+    @property
+    def db_pool_size(self) -> int:
+        """Connections: one per API thread, plus the two background runners and headroom for scripts."""
+        return self.api_threads + 4
 
     @model_validator(mode="after")
     def _check_secrets(self) -> Settings:
