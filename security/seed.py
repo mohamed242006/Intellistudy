@@ -127,11 +127,21 @@ for n, user_id in enumerate(ids):
 for entry in plan:
     wait(lambda e=entry: call("GET", f"/api/v1/documents/{e['document']}", e["token"])[1]["status"] == "ready",
          "processing")
+def admitted(method: str, path: str, token: str, body: Any) -> tuple[int, Any]:
+    """A generation request that honours backpressure: 429/503 mean wait (the queue is bounded), then send again."""
+    deadline = time.time() + 900
+    while True:
+        status, payload = call(method, path, token, body)
+        if status not in (429, 503) or time.time() > deadline:
+            return status, payload
+        time.sleep(5)
+
+
 for entry in plan:
-    status, _ = call("POST", f"/api/v1/documents/{entry['document']}/summary", entry["token"], {})
+    status, _ = admitted("POST", f"/api/v1/documents/{entry['document']}/summary", entry["token"], {})
     assert status in (200, 202), status
-    status, quiz = call("POST", f"/api/v1/courses/{entry['course']}/quizzes", entry["token"],
-                        {"document_ids": [entry["document"]], "question_count": 5})
+    status, quiz = admitted("POST", f"/api/v1/courses/{entry['course']}/quizzes", entry["token"],
+                            {"document_ids": [entry["document"]], "question_count": 5})
     assert status == 202, (status, quiz)
     entry["quiz"] = quiz["id"]
 for entry in plan:
@@ -149,7 +159,7 @@ for entry in plan:
     entry["attempt"] = attempt["id"]
 
 PLAN.parent.mkdir(parents=True, exist_ok=True)
-for path, content in ((PLAN, json.dumps({"api": API, "web": env["WEB"], "accounts": plan})),
+for path, content in ((PLAN, json.dumps({"api": API, "web": env["WEB"], "llm": env.get("LLM", ""), "accounts": plan})),
                       (PLAN.with_suffix(".pw"), password)):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.write(fd, content.encode())

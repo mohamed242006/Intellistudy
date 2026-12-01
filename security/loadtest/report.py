@@ -1,11 +1,13 @@
 """Summarise a load run: per stage, throughput, p50/p95/p99, error rate and status codes, plus CPU and memory.
 
-Usage: report.py LOAD_CSV [SAMPLES_CSV PID=label ...]   Prints Markdown tables.
+Usage: report.py LOAD_CSV_OR_GLOB [SAMPLES_CSV PID=label ...]   Prints Markdown tables. A glob (quoted) merges the
+per-process files of a --processes run.
 """
 
 from __future__ import annotations
 
 import csv
+import glob
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -21,8 +23,12 @@ def percentile(values: list[float], p: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * (k - low)
 
 
-with open(sys.argv[1], newline="") as handle:
-    rows = list(csv.DictReader(handle))
+
+rows: list[dict[str, str]] = []
+for path in sorted(glob.glob(sys.argv[1]) or [sys.argv[1]]):  # LOAD_OUT, or LOAD_OUT.* from --processes runs
+    with open(path, newline="") as handle:
+        rows.extend(r for r in csv.DictReader(handle) if r["t"].replace(".", "", 1).isdigit())  # skip stray headers
+rows.sort(key=lambda r: float(r["t"]))
 stages: dict[str, list[dict[str, str]]] = defaultdict(list)
 order: list[str] = []
 for row in rows:
@@ -30,8 +36,8 @@ for row in rows:
         order.append(row["stage"])
     stages[row["stage"]].append(row)
 
-print("| Stage | Requests | Req/s | p50 ms | p95 ms | p99 ms | Errors | Status codes |")
-print("|---|---|---|---|---|---|---|---|")
+print("| Stage | Requests | Req/s | p50 ms | p90 ms | p95 ms | p99 ms | max ms | Errors | Status codes |")
+print("|---|---|---|---|---|---|---|---|---|---|")
 windows: dict[str, tuple[float, float]] = {}
 for name in order:
     group = stages[name]
@@ -41,9 +47,28 @@ for name in order:
     ms = [float(r["ms"]) for r in group]
     codes = Counter(r["status"] for r in group)
     errors = sum(n for code, n in codes.items() if not code.isdigit() or not 200 <= int(code) < 300)
-    print(f"| {name} | {len(group)} | {len(group) / span:.1f} | {percentile(ms, .5):.0f} | {percentile(ms, .95):.0f} "
-          f"| {percentile(ms, .99):.0f} | {100 * errors / len(group):.2f}% | "
+    print(f"| {name} | {len(group)} | {len(group) / span:.1f} | {percentile(ms, .5):.0f} | {percentile(ms, .9):.0f} "
+          f"| {percentile(ms, .95):.0f} | {percentile(ms, .99):.0f} | {max(ms):.0f} | {100 * errors / len(group):.2f}% | "
           f"{', '.join(f'{c}: {n}' for c, n in sorted(codes.items()))} |")
+
+# per endpoint class (the "class: METHOD path" prefix the student and active flows use), so cheap reads, database
+# reads, polling, writes and generation are never blended into one aggregate
+classes = sorted({r["name"].split(":", 1)[0] for r in rows if ":" in r["name"]})
+if classes:
+    print()
+    print("| Stage | Class | Requests | Req/s | p50 ms | p95 ms | p99 ms | max ms | Errors |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for name in order:
+        start, end = windows[name]
+        span = max(end - start, 1.0)
+        for cls in classes:
+            group = [r for r in stages[name] if r["name"].startswith(cls + ":")]
+            if not group:
+                continue
+            ms = [float(r["ms"]) for r in group]
+            bad = sum(1 for r in group if not r["status"].isdigit() or not 200 <= int(r["status"]) < 300)
+            print(f"| {name} | {cls} | {len(group)} | {len(group) / span:.1f} | {percentile(ms, .5):.0f} | "
+                  f"{percentile(ms, .95):.0f} | {percentile(ms, .99):.0f} | {max(ms):.0f} | {100 * bad / len(group):.2f}% |")
 
 if len(sys.argv) > 2:
     labels = dict(arg.split("=", 1) for arg in sys.argv[3:])
