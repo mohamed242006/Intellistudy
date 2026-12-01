@@ -79,6 +79,9 @@ python -m unittest discover -s tests -t .           # AI pipeline
 | [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) | the live demo |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | engineering process and rules |
 
+Capacity, limits and overload behaviour (measured, this machine only):
+[`docs/PERFORMANCE_AND_CAPACITY.md`](docs/PERFORMANCE_AND_CAPACITY.md).
+
 Detailed records: [`docs/backend_security_contract.md`](docs/backend_security_contract.md),
 [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md), the release gates in `docs/`, and
 [`docs/RELEASE_READINESS_PLAN.md`](docs/RELEASE_READINESS_PLAN.md).
@@ -103,7 +106,7 @@ Detailed records: [`docs/backend_security_contract.md`](docs/backend_security_co
 ## Roadmap
 
 This section is the single roadmap reference. Other documents link here and don't repeat it. The four sprints run in
-this order. Nothing in them is approved work beyond what the status says: estimates, models and limits are listed only
+this order, with a performance and capacity hardening sprint between Sprints 3 and 4. Nothing in them is approved work beyond what the status says: estimates, models and limits are listed only
 where they are decided, and none are decided yet.
 
 Status key: **Exists** means built and tested today. **Partial** means some of it exists, and the note says what.
@@ -187,6 +190,24 @@ Specification: [`docs/MASTERY_MODEL.md`](docs/MASTERY_MODEL.md) sections 13 and 
 | Explanation for topic selection | Exists | Each planned topic shows its reason and score. The plan names its strategy and scoring versions. A personalized quiz shows its targeted topics. |
 | Source citations | Exists | Personalized questions use the normal grounding and validation pipeline, with the same citations in the review. |
 | Progress after each attempt | Exists | The review says that answers count as mastery evidence and links to the dashboard. The dashboard shows each topic's trend across attempts once there is enough evidence. |
+
+### Pre-Sprint-4: Performance, capacity and overload hardening
+
+Scope: measured operating limits and graceful overload before audio adds heavier work. Done 2026-11-30 to 2026-12-01, on localhost
+only, measured on the final configuration (64 threads, 24 chat slots). The numbers describe the tested envelope of one machine, not a production service level. Record:
+[`docs/PERFORMANCE_AND_CAPACITY.md`](docs/PERFORMANCE_AND_CAPACITY.md).
+
+| Item | Status | What exists now, and what is left |
+|---|---|---|
+| Overload behaviour | Exists | A connection-pool deadlock collapsed the service at about 100 clients without think time (25 requests a second, 30 s timeouts, no recovery within 60 s). Now: admission control before any thread, with threads and connections sized in order. Overload gets a fast 503 with `Retry-After`; normal service within about 5 s of the load dropping. 0 unexpected errors in about 3.4 million requests across the final runs. |
+| Rate limiting | Exists | The existing sliding-window security and cost limits are kept. New: a per-user token bucket (burst 60, 10 a second), with `RateLimit-*` headers. Per process. |
+| Concurrency and queues | Exists | Separate slots for ordinary requests, chat and uploads. Generation: 3 active jobs per user (429) and 50 queued for all (503). Processing: 100 queued for all (503). Round-robin order across users; a per-job execution deadline (`generation_timeout`) and queue-wait deadlines (`queue_expired`); the provider's `Retry-After` honoured. Spike, capacity and breakpoint measured per class (reads, login, upload, writes, job admission, polling). |
+| Database | Exists | Quiz-list N+1 removed; constant query counts at 10,000 events. The connection is released while the provider answers. Query p95 ≤ 5 ms and pool wait ≤ 0.1 ms under every load; 0 lock errors. SQLite stays single-writer. |
+| Caching | Not added, on purpose | No read costs more than about 15 ms at the tested volumes, and the limit is the CPU of the Python process, not the database. Every API response stays `no-store`. |
+| Observability | Exists | `/internal/metrics`: loopback only, off by default, low-cardinality labels. HTTP, database (queries, transactions, pool wait, busy errors), job lifecycle (admitted, deduplicated, rejected, started, finished by outcome, queue wait, execution) and event-loop lag, with a configuration fingerprint. |
+| Multi-process / shared store | Not started (PFW-01, PFW-04, PFW-05) | Measured: 2 and 4 processes give about 2.4× and 4.6× read throughput, but multiply in-memory limits (5 → 10 → 19 logins passing a limit of 5) and break the embedded vector store. One process is enforced by default. |
+| Endurance | Exists (30 min) | Stable latency (p95 6–7 ms), no stuck jobs, flat file descriptors and WAL; RSS level at about 800 MiB with `MALLOC_ARENA_MAX=2` (now documented). A 4–8 hour run is scripted, not run. |
+| Conversation messages | Not started (pre-production blocker) | One conversation returns every message (823 KiB at 2,000). Pagination changes the chat contract and is a follow-up. |
 
 ### Sprint 4: Audio MVP
 

@@ -46,7 +46,7 @@ it is implemented. Every item is **Deferred: pre-production/production work**.
 | Acceptance criteria | Limits are consistent across at least two backend instances. Concurrency tests prove atomic increments and expiry. Behavior during a store outage is tested and documented. |
 | Verification and evidence | multi-instance tests in CI or staging; a test of an outage injected into the store; an updated contract 9a |
 | Rollback and failure modes | keep the in-process limiter as a configured fallback for single-instance runs; a store outage follows the documented open/closed policy and raises an alert |
-| Evidence | Sprint 1 report §6 (rate-limit policy, multi-worker limitation), §12 item 2 |
+| Evidence | Sprint 1 report §6 (rate-limit policy, multi-worker limitation), §12 item 2. Measured 2026-11-30 ([`PERFORMANCE_AND_CAPACITY.md`](PERFORMANCE_AND_CAPACITY.md) §9): with 2 and 4 uvicorn workers, 7–8 of 12 wrong logins reached the password check against a limit of 5. The new per-user token bucket and admission slots are per process too. A second process is now refused unless explicitly allowed. |
 
 ### PFW-02: Trusted edge proxy and the client-IP contract
 
@@ -102,7 +102,7 @@ it is implemented. Every item is **Deferred: pre-production/production work**.
 | Acceptance criteria | Two or more workers process concurrent work without duplicate provider calls. Terminating and restarting a worker recovers safely. Retry storms are bounded. Queue depth, job age, failure rate and worker health are observable. |
 | Verification and evidence | multi-worker tests (the provider-call count from the usage ledger, as in `security/loadtest/admission.py`); kill and restart tests; dashboards or metrics |
 | Rollback and failure modes | the worker count can return to one; leases must expire so that a killed worker's job runs again exactly once |
-| Evidence | Sprint 1 report §3 (S1-05), §12 item 6 |
+| Evidence | Sprint 1 report §3 (S1-05), §12 item 6. 2026-11-30 ([`PERFORMANCE_AND_CAPACITY.md`](PERFORMANCE_AND_CAPACITY.md)): the single worker is now behind bounded queues (per-user and global caps, round-robin across users, a per-job deadline). With 2 uvicorn processes the embedded vector store answered 404 for a document indexed by the other process, so a Chroma server is also a prerequisite. |
 
 ### PFW-06: Account-lockout and session-invalidation policy
 

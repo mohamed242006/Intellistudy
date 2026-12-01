@@ -26,8 +26,15 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"   # paste as INTELL
 # "llm_unavailable")
 
 python -m backend.app.db.migrate           # create / upgrade the SQLite database
-uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000
+MALLOC_ARENA_MAX=2 uvicorn --factory backend.app.main:create_app --no-proxy-headers --host 127.0.0.1 --port 8000
 ```
+
+**One process, and `MALLOC_ARENA_MAX=2`** ([`docs/PERFORMANCE_AND_CAPACITY.md`](../docs/PERFORMANCE_AND_CAPACITY.md)):
+- Run one uvicorn process: no `--workers`. Rate limits, admission slots, the job runners and the embedded vector
+  store are per process. A second process on the same data directory is refused (override:
+  `INTELLISTUDY_ALLOW_MULTIPLE_PROCESSES=true`, for measurements only).
+- With 64 API threads, glibc's default malloc arenas kept RSS climbing (761 → 1,017 MiB in a 30-minute soak).
+  With `MALLOC_ARENA_MAX=2` it levelled off at about 790 MiB, with the same latency.
 
 Then open `http://127.0.0.1:8000/api/v1/health` or the interactive docs at `/docs` (disabled in `prod`).
 
