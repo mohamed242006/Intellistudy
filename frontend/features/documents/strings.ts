@@ -64,6 +64,7 @@ export const BACKEND_REASONS: Readonly<Record<string, string>> = {
   invalid_output: "The file couldn't be processed.",
   no_text: "No readable text was found in the file.",
   internal_error: "Processing failed. Try again later.",
+  queue_expired: "Waiting for processing took too long while the server was busy. Use Retry to try again.",
 };
 
 export const PROVISIONAL = {
@@ -91,6 +92,9 @@ export const PROVISIONAL = {
   uploadIncomplete: "The file didn’t arrive complete. Check your connection and try again.",
   quotaExceeded: "Your storage quota is full. Delete documents to upload more.",
   queueFull: "Too many documents are still processing. Try again later.",
+  processingBusy: "Many documents are being processed right now. Try again in a few minutes.",
+  serverBusy: "The server is busy. Try again in a moment.",
+  tooFast: "You’re sending requests very quickly. Wait a moment, then try again.",
   rateLimited: (wait: string) => `Too many uploads in the last hour. Try again ${wait}.`,
   networkFailed: "Upload failed. Check your connection and try again.",
   courseGone: "This course no longer exists.",

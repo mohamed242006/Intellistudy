@@ -85,6 +85,8 @@ export const SEND_ERRORS = {
   invalid_question: "Ask a question of 1-2000 characters.",
   rate_limited: (wait: string) => `You’ve asked many questions in the last minute. Try again ${wait}.`,
   token_budget: "Your daily AI budget is used up. Try again tomorrow.",
+  server_busy: "Many questions are being answered right now. Your question is kept; send it again in a moment.",
+  too_many_requests: "You’re sending requests very quickly. Wait a moment, then try again.",
   network: "You appear to be offline. Your question is kept; send it again when you’re back online.",
   not_found: "This conversation no longer exists.",
   session_expired: "Your session expired. Sign in again.",

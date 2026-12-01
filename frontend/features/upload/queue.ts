@@ -67,6 +67,9 @@ export function problemForError(error: unknown): RowProblem {
   if (error.code === "malformed_upload") return { status: "failed", message: PROVISIONAL.uploadIncomplete, retryable: true };
   if (error.code === "quota_exceeded") return { status: "failed", message: PROVISIONAL.quotaExceeded, retryable: false };
   if (error.code === "queue_full") return { status: "failed", message: PROVISIONAL.queueFull, retryable: true };
+  if (error.code === "processing_busy") return { status: "failed", message: PROVISIONAL.processingBusy, retryable: true };
+  if (error.code === "server_busy") return { status: "failed", message: PROVISIONAL.serverBusy, retryable: true };
+  if (error.code === "too_many_requests") return { status: "failed", message: PROVISIONAL.tooFast, retryable: true };
   if (error.code === "rate_limited") return { status: "failed", message: PROVISIONAL.rateLimited(waitText(error.retryAfterSeconds)), retryable: true };
   if (error.kind === "network") return { status: "failed", message: PROVISIONAL.networkFailed, retryable: true };
   if (error.kind === "not_found") return { status: "failed", message: PROVISIONAL.courseGone, retryable: false };

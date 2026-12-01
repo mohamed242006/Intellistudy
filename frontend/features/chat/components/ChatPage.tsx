@@ -52,6 +52,8 @@ export function sendErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return SEND_ERRORS.fallback;
   if (error.code === "invalid_question" || error.code === "validation_error") return SEND_ERRORS.invalid_question;
   if (error.code === "token_budget") return SEND_ERRORS.token_budget;
+  if (error.code === "server_busy") return SEND_ERRORS.server_busy;
+  if (error.code === "too_many_requests") return SEND_ERRORS.too_many_requests;
   if (error.code === "rate_limited") return SEND_ERRORS.rate_limited(error.retryAfterSeconds === null ? "in a moment" : waitPhrase(error.retryAfterSeconds));
   if (error.kind === "network") return SEND_ERRORS.network;
   if (error.kind === "not_found") return SEND_ERRORS.not_found;
