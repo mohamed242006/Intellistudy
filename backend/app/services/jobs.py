@@ -14,7 +14,9 @@ from __future__ import annotations
 import dataclasses
 import logging
 import threading
+import time
 from collections.abc import Callable
+from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,10 +26,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from backend.app.core.clock import Clock
 from backend.app.core.config import Settings
 from backend.app.core.logging import security_event
+from backend.app.core.metrics import JOB_BUCKETS_MS, REGISTRY, job_event
 from backend.app.db.models import Document, DocumentStatus, JobStatus, ProcessingJob
 from backend.app.services.ai_container import AIContainer
 from backend.app.services.documents import purge
-from backend.app.services.sandbox import ParseOutcome, run_parse
+from backend.app.services.queueing import fair_next
+from backend.app.services.sandbox import TIMED_OUT, ParseOutcome, run_parse
 from backend.app.services.storage import FileStorage
 from backend.app.services.uploads import container_of
 
@@ -105,10 +109,34 @@ class JobRunner:
         return count
 
     # ------------------------------------------------------------------------------------------ one job
-    def run_next(self) -> bool:
+    def expire_queued(self) -> int:
+        """End every job that waited longer than ``processing_queue_max_wait_seconds``: the document fails with
+        ``queue_expired`` (retryable with POST /documents/{id}/retry), and the job never starts later. Atomic claim,
+        persisted ``created_at``: also after a restart."""
+        limit = self._clock.now() - timedelta(seconds=self._settings.processing_queue_max_wait_seconds)
         with self._sessions() as session:
-            job_id = session.scalar(select(ProcessingJob.id).where(ProcessingJob.status == JobStatus.QUEUED.value)
-                                    .order_by(ProcessingJob.created_at, ProcessingJob.id).limit(1))
+            stale = session.execute(select(ProcessingJob.id, ProcessingJob.owner_id, ProcessingJob.document_id)
+                                    .where(ProcessingJob.status == JobStatus.QUEUED.value,
+                                           ProcessingJob.created_at < limit)).all()
+        expired = 0
+        for job_id, owner_id, document_id in stale:
+            with self._sessions() as session:
+                claimed: Any = session.execute(
+                    update(ProcessingJob).where(ProcessingJob.id == job_id,
+                                                ProcessingJob.status == JobStatus.QUEUED.value)
+                    .values(status=JobStatus.RUNNING.value).execution_options(synchronize_session=False))
+                session.commit()
+            if claimed.rowcount != 1:
+                continue
+            self._fail(job_id, owner_id, document_id, "queue_expired")
+            job_event("finished", "processing", outcome="timed_out")
+            expired += 1
+        return expired
+
+    def run_next(self) -> bool:
+        self.expire_queued()
+        with self._sessions() as session:
+            job_id = session.scalar(fair_next(ProcessingJob))  # each user's first job before anyone's second
             if job_id is None:
                 return False
             claimed: Any = session.execute(
@@ -122,31 +150,48 @@ class JobRunner:
                 return True  # another runner took it; look again
             job = session.scalars(select(ProcessingJob).where(ProcessingJob.id == job_id)).one()
             owner_id, document_id, attempts = job.owner_id, job.document_id, job.attempts
-        self._run(job_id, owner_id, document_id, attempts)
+            created = job.created_at if job.created_at.tzinfo else job.created_at.replace(tzinfo=UTC)
+        job_event("started", "processing")
+        REGISTRY.observe("job_queue_wait_ms", max(0.0, (self._clock.now() - created).total_seconds() * 1000),
+                         JOB_BUCKETS_MS, kind="processing")
+        started = time.monotonic()
+        outcome = self._run(job_id, owner_id, document_id, attempts)
+        if outcome:  # exactly one outcome per finished job; a requeue is not an outcome
+            job_event("finished", "processing", outcome=outcome)
+            REGISTRY.observe("job_execution_ms", (time.monotonic() - started) * 1000, JOB_BUCKETS_MS,
+                             kind="processing")
+        else:
+            job_event("retried", "processing")
         return True
 
-    def _run(self, job_id: str, owner_id: str, document_id: str, attempts: int) -> None:
+    def _run(self, job_id: str, owner_id: str, document_id: str, attempts: int) -> str:
+        """Run one claimed job; return its outcome (completed, failed, timed_out, cancelled) or "" when requeued."""
         try:
             failure = self._process(owner_id, document_id)
         except _Gone:
             self._finish(job_id, JobStatus.CANCELLED)
             self._purge_if_deleting(owner_id, document_id)
-            return
+            return "cancelled"
         except Exception as exc:  # infrastructure error: retry once, then fail
             logger.exception("job %s failed: %s", job_id, type(exc).__name__)
             self._cleanup_index(document_id)
+            outcome = ""
             if attempts < MAX_ATTEMPTS:
                 self._requeue(job_id, owner_id, document_id)
             else:
                 self._fail(job_id, owner_id, document_id, "internal_error")
+                outcome = "failed"
             self._purge_if_deleting(owner_id, document_id)
-            return
+            return outcome
         if failure:  # a problem with the document itself: final, no retry
             self._cleanup_index(document_id)
             self._fail(job_id, owner_id, document_id, failure)
         else:
             self._finish(job_id, JobStatus.DONE)
         self._purge_if_deleting(owner_id, document_id)  # deleted while the job was finishing
+        if failure:
+            return "timed_out" if failure == TIMED_OUT else "failed"  # the sandbox wall clock (parse_timeout)
+        return "completed"
 
     def _process(self, owner_id: str, document_id: str) -> str:
         """Run the pipeline for one document; return a failure code ("" on success)."""

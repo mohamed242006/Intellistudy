@@ -15,6 +15,8 @@ import logging
 import random
 import time
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -51,6 +53,7 @@ class OpenAICompatibleProvider:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         extra_body: dict[str, Any] | None = None,
+        retry_after_cap: float = 30.0,
     ) -> None:
         self.model_name = model or self.default_model
         base = (base_url or self.default_base_url).rstrip("/")
@@ -60,6 +63,7 @@ class OpenAICompatibleProvider:
         self._api_key = api_key
         self._max_retries = max_retries
         self._backoff = backoff
+        self._retry_after_cap = retry_after_cap
         self._sleep = sleep
         self._extra = dict(extra_body or {})
         self._client = httpx.Client(timeout=timeout, transport=transport, follow_redirects=False)
@@ -77,6 +81,7 @@ class OpenAICompatibleProvider:
         for attempt in range(self._max_retries + 1):
             started = time.monotonic()
             retryable = True
+            asked: float | None = None  # the provider's Retry-After, in seconds
             try:
                 response = self._client.post(self._url, json=payload, headers=headers)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
@@ -94,9 +99,17 @@ class OpenAICompatibleProvider:
                     redact(response.text[:_MAX_LOGGED_BODY], [secret]),
                 )
                 error = LLMError(f"HTTP {response.status_code} from the model endpoint", retryable=retryable)
+                asked = retry_after_seconds(response.headers.get("retry-after"))
+                if retryable and asked is not None and asked > self._retry_after_cap:
+                    # the provider asks for a longer pause than a waiting user or job should hold a worker: give up now
+                    logger.warning("%s: Retry-After %.0f s exceeds the cap; not retrying", self.name, asked)
+                    raise error
             if not retryable or attempt == self._max_retries:
                 raise error
-            self._sleep(self._backoff * (2**attempt) * (0.5 + random.random()))
+            delay = self._backoff * (2**attempt) * (0.5 + random.random())  # exponential backoff with jitter
+            if asked is not None:
+                delay = max(delay, asked)  # never sooner than the provider asked (429 / 503 Retry-After)
+            self._sleep(delay)
         raise LLMError("model endpoint unavailable", retryable=True)  # unreachable; keeps type checkers happy
 
     # ------------------------------------------------------------------------------------- request / reply
@@ -182,3 +195,17 @@ class LocalProvider(OpenAICompatibleProvider):
 
 #: Name used in the project plan (2026-11-24) for the self-hosted provider slot.
 FutureLocalProvider = LocalProvider
+
+
+def retry_after_seconds(value: str | None) -> float | None:
+    """A ``Retry-After`` header as seconds: delta-seconds or an HTTP date; None when absent or unreadable."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        moment = parsedate_to_datetime(value)
+        return max(0.0, (moment - datetime.now(UTC)).total_seconds())
+    except (TypeError, ValueError):  # unreadable, or a date without a time zone
+        return None

@@ -279,8 +279,8 @@ def list_quizzes(course_id: Id, user: CurrentUser, session: DbSession, service: 
                  limit: Annotated[int, Query(ge=1, le=100)] = 50,
                  offset: Annotated[int, Query(ge=0, le=100_000)] = 0) -> QuizList:
     items = service.list_quizzes(session, user, course_id, limit=limit, offset=offset)
-    return QuizList(items=[QuizOut(**_quiz(q, service.source_ids(session, q))) for q in items], limit=limit,
-                    offset=offset)
+    sources = service.source_ids_many(session, items)  # one query for the page, not one per quiz
+    return QuizList(items=[QuizOut(**_quiz(q, sources[q.id])) for q in items], limit=limit, offset=offset)
 
 
 @router.get("/quizzes/{quiz_id}", response_model=QuizDetail)

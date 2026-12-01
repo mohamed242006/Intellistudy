@@ -17,6 +17,7 @@ from backend.app.core.clock import Clock
 from backend.app.core.config import Settings
 from backend.app.core.errors import ApiError
 from backend.app.core.logging import security_event
+from backend.app.core.metrics import job_event
 from backend.app.core.ratelimit import LIMITS, RateLimiter, enforce
 from backend.app.db.base import new_uuid
 from backend.app.db.models import Course, Document, DocumentStatus, JobStatus, ProcessingJob, User
@@ -47,6 +48,7 @@ REASONS = {
     "invalid_output": "The file couldn't be processed.",
     "no_text": "No readable text was found in the file.",
     "internal_error": "Processing failed. Try again later.",
+    "queue_expired": "Waiting for processing took too long while the server was busy. Use Retry to try again.",
 }
 
 
@@ -77,8 +79,19 @@ class DocumentService:
         """Checks that need no file bytes: the course is the caller's (UPL-01), queue capacity (9a)."""
         course = self.owned_course(session, user, course_id)
         if self._active_jobs(session, user) >= self._settings.max_queued_jobs_per_user:
+            job_event("rejected", "processing", reason="user_cap")
             raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
+        self._check_global_queue(session)
         return course
+
+    def _check_global_queue(self, session: Session) -> None:
+        """All users together: one processing worker; beyond the bound, new work waits outside (503), not inside."""
+        queued = session.scalar(select(func.count()).select_from(ProcessingJob)
+                                .where(ProcessingJob.status == JobStatus.QUEUED.value)) or 0
+        if queued >= self._settings.max_queued_processing_jobs:
+            job_event("rejected", "processing", reason="global_cap")
+            raise ApiError(503, "Document processing is busy right now. Try again in a few minutes.",
+                           code="processing_busy", headers={"Retry-After": "60"})
 
     def accept(self, session: Session, user: User, course: Course, files: list[IncomingFile]) -> list[Accepted]:
         """Validate the received files and create documents + jobs. All-or-nothing: any problem rejects all."""
@@ -91,6 +104,7 @@ class DocumentService:
             for _ in files:  # upload:user counts files (contract 9a)
                 enforce(self._limiter, LIMITS["upload:user"], user.id, actor=user.id)
             if self._active_jobs(session, user) + len(files) > self._settings.max_queued_jobs_per_user:
+                job_event("rejected", "processing", reason="user_cap")
                 raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
             used = int(session.scalar(select(func.coalesce(func.sum(Document.size_bytes), 0)).where(
                 Document.owner_id == user.id, Document.status != DocumentStatus.DELETING.value)) or 0)
@@ -130,6 +144,8 @@ class DocumentService:
             for owner_id, document_id in placed:
                 self._storage.delete_document(owner_id, document_id)
             raise
+        for result in accepted:  # one processing job per new file; a duplicate file reuses its existing document
+            job_event("deduplicated" if result.duplicate else "admitted", "processing")
         return accepted
 
     def _duplicate(self, session: Session, user: User, course: Course, sha256: str) -> Document | None:
@@ -165,13 +181,16 @@ class DocumentService:
         document = self.get(session, user, document_id)
         if document.status != DocumentStatus.FAILED.value:
             raise ApiError(409, "Only failed documents can be retried.", code="not_failed")
-        enforce(self._limiter, LIMITS["retry:user"], user.id, actor=user.id)  # S1-06: a retry is a full parse
         if self._active_jobs(session, user) >= self._settings.max_queued_jobs_per_user:
+            job_event("rejected", "processing", reason="user_cap")
             raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
+        self._check_global_queue(session)
+        enforce(self._limiter, LIMITS["retry:user"], user.id, actor=user.id)  # S1-06; after the queue checks
         document.status, document.progress, document.error_code = DocumentStatus.QUEUED.value, 0, None
         session.add(ProcessingJob(owner_id=user.id, document_id=document.id, kind="ingest",
                                   status=JobStatus.QUEUED.value))
         session.commit()
+        job_event("admitted", "processing")
         return document
 
     def delete(self, session: Session, user: User, document_id: str) -> None:

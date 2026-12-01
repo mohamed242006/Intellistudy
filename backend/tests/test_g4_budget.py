@@ -215,6 +215,7 @@ class RateLimitTests(ProviderCase):
         self.assertRegex(limited.headers["retry-after"], r"^\d+$")
         for _ in range(5):
             self.assertEqual(self.post_quiz(self.a, self.a_token, self.a_course, question_count=5).status_code, 202)
+            self.generate()  # finished: the per-user active-job cap (3, capacity sprint) is not what this tests
         with self.assertLogs("intellistudy.security", level="WARNING"):
             limited = self.post_quiz(self.a, self.a_token, self.a_course, question_count=5)
         self.assertEqual(limited.status_code, 429)

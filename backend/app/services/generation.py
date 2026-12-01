@@ -14,10 +14,12 @@ from __future__ import annotations
 import hashlib
 import logging
 import threading
+import time
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -26,6 +28,7 @@ from backend.app.core.clock import Clock
 from backend.app.core.config import Settings
 from backend.app.core.errors import ApiError, not_found
 from backend.app.core.logging import security_event
+from backend.app.core.metrics import JOB_BUCKETS_MS, REGISTRY, job_event
 from backend.app.core.ratelimit import LIMITS, RateLimiter, enforce
 from backend.app.db.models import (
     Course,
@@ -51,6 +54,7 @@ from backend.app.services.ai_container import AIContainer
 from backend.app.services.chat import SafeLLM
 from backend.app.services.lifecycle import clear_questions, delete_attempts, expire_attempts
 from backend.app.services.ownership import get_owned
+from backend.app.services.queueing import fair_next
 from backend.app.services.retrieval import ScopedRetrieval, ready_document_ids
 from backend.app.services.sources import Section, SourceUnavailable, load_sections
 from backend.app.services.topics import (
@@ -60,7 +64,7 @@ from backend.app.services.topics import (
     record_alias,
     resolve_topic,
 )
-from backend.app.services.usage import BudgetExhausted, MeteredLLM, UsageLedger
+from backend.app.services.usage import BudgetExhausted, DeadlineExceeded, MeteredLLM, UsageLedger
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +83,7 @@ def course_summary_key(document_ids: Sequence[str]) -> str:
 def _deduplicated(session: Session, user: User, target: str, target_id: str) -> None:
     """A concurrent identical request won the partial unique index (S1-05): undo this one, keep the winner's job."""
     session.rollback()
+    job_event("deduplicated", "quiz" if target.endswith("quiz") else target)
     security_event("generation_deduplicated", level=logging.INFO, user_id=user.id, target=target, target_id=target_id)
 
 
@@ -121,7 +126,9 @@ class GenerationService:
         stored = self._stored_summary(session, user, document.id)
         if stored is not None and not regenerate:
             return 200, self._view_or_fail(session, user, document)  # T-4: no job, no model call, no budget use
-        if self._active_job(session, user, document_id=document.id) is None:
+        if self._active_job(session, user, document_id=document.id) is not None:
+            job_event("deduplicated", "summary")  # an identical generation is already queued or running
+        else:
             self._require_provider()
             document_id, course_id = document.id, document.course_id
             # Claim first, charge second (S1-05): the partial unique index decides which concurrent identical request
@@ -134,6 +141,7 @@ class GenerationService:
                 _deduplicated(session, user, "summary", document_id)
                 return 202, self._view_or_fail(session, user, document)
             try:
+                self._check_queue(session, user, "summary", pending=1)  # before the rate limit: costs no slot
                 enforce(self._limiter, LIMITS["summary:user"], user.id, actor=user.id)
                 sections = load_sections(session, self._ai, user.id, course_id, document_id)
                 self._ledger.check(session, user.id, estimated=summaries.estimate_tokens(
@@ -142,6 +150,7 @@ class GenerationService:
                 session.rollback()  # no job without admission
                 raise
             session.commit()
+            job_event("admitted", "summary")
             self._runner.notify()
         return 202, self._view_or_fail(session, user, document)
 
@@ -209,6 +218,7 @@ class GenerationService:
             raise ApiError(409, "A selected document is not ready.", code="document_not_ready")
         existing = self._active_course_summary(session, user, course.id, requested)
         if existing is not None:
+            job_event("deduplicated", "course_summary")
             return 200, existing  # a repeated request does not start a second generation (CAC-02)
         self._require_provider()
         names = [owned[d].file_name for d in requested]
@@ -227,6 +237,7 @@ class GenerationService:
                 raise
             return 200, winner
         try:
+            self._check_queue(session, user, "course_summary")  # the claimed summary row has no job yet
             enforce(self._limiter, LIMITS["summary:user"], user.id, actor=user.id)
             sections = [s for d in requested for s in load_sections(session, self._ai, user.id, course_id, d)]
             self._ledger.check(session, user.id, estimated=summaries.estimate_tokens(
@@ -239,6 +250,7 @@ class GenerationService:
         except BaseException:
             session.rollback()  # no summary row, sources or job without admission
             raise
+        job_event("admitted", "course_summary")
         self._runner.notify()
         return 202, summary
 
@@ -297,6 +309,7 @@ class GenerationService:
         session.add(GenerationJob(owner_id=user.id, course_id=course.id, kind=GenerationKind.QUIZ.value,
                                   quiz_id=quiz.id, status=JobStatus.QUEUED.value))
         session.commit()
+        job_event("admitted", "quiz")
         self._runner.notify()
         return quiz
 
@@ -324,6 +337,7 @@ class GenerationService:
             Quiz.owner_id == user.id, Quiz.course_id == course_id, Quiz.plan_key == key,
             Quiz.status == QuizStatus.GENERATING.value)).first()
         if in_flight is not None:  # a replayed or repeated request: the same quiz, no second generation
+            job_event("deduplicated", "quiz")
             return 200, in_flight, plan
         quiz = Quiz(owner_id=user.id, course_id=course_id,
                     title=(title or "Personalized practice").strip()[:200] or "Personalized practice",
@@ -342,6 +356,7 @@ class GenerationService:
                 raise
             return 200, winner, plan
         try:
+            self._check_queue(session, user, "quiz")  # the claimed quiz row has no job yet
             enforce(self._limiter, LIMITS["quiz:user"], user.id, actor=user.id)
             self._ledger.check(session, user.id, estimated=sum(
                 quizgen.estimate_tokens([], a.questions, batch_questions=self._settings.quiz_batch_questions,
@@ -354,6 +369,7 @@ class GenerationService:
         except BaseException:
             session.rollback()  # no quiz, sources or job without admission
             raise
+        job_event("admitted", "quiz")
         self._runner.notify()
         return 202, quiz, plan
 
@@ -378,6 +394,7 @@ class GenerationService:
         except IntegrityError:  # the questions cleared above are restored by the rollback
             _deduplicated(session, user, "quiz", quiz_key)
             return get_owned(session, Quiz, quiz_key, user.id, resource="quiz")
+        job_event("admitted", "quiz")
         self._runner.notify()
         return quiz
 
@@ -396,7 +413,33 @@ class GenerationService:
 
     def _admit(self, session: Session, user: User, limit: Any) -> None:
         self._require_provider()
+        self._check_queue(session, user, "quiz")
         enforce(self._limiter, limit, user.id, actor=user.id)
+
+    def _check_queue(self, session: Session, user: User, kind: str, *, pending: int = 0) -> None:
+        """Backpressure before a new generation is charged (docs/PERFORMANCE_AND_CAPACITY.md).
+
+        One generation worker serves every user. Without these bounds the queue grew without limit and one user could
+        queue every job ahead of everyone else (B4: 59 queued, up to 27 s for a first result at 0.5 s per provider
+        call). ``pending``: jobs of this very request already flushed (and so counted). Reused in-flight work never
+        gets here. The counts are read, not locked, so concurrent admissions can pass a bound by at most the number
+        of requests admitted at the same moment (admission slots); the bound stays finite.
+        """
+        settings = self._settings
+        queued = session.scalar(select(func.count()).select_from(GenerationJob)
+                                .where(GenerationJob.status == JobStatus.QUEUED.value)) or 0
+        if queued - pending >= settings.max_queued_generation_jobs:
+            job_event("rejected", kind, reason="global_cap")
+            logger.warning("generation queue full (%d queued); new generation refused", queued)
+            raise ApiError(503, "Generation is busy right now. Try again in a few minutes.", code="generation_busy",
+                           headers={"Retry-After": "60"})
+        active = session.scalar(select(func.count()).select_from(GenerationJob).where(
+            GenerationJob.owner_id == user.id,
+            GenerationJob.status.in_((JobStatus.QUEUED.value, JobStatus.RUNNING.value)))) or 0
+        if active - pending >= settings.max_active_generation_jobs_per_user:
+            job_event("rejected", kind, reason="user_cap")
+            raise ApiError(429, "You already have several generations in progress. Try again when one finishes.",
+                           code="too_many_jobs", headers={"Retry-After": "30"})
 
     def list_quizzes(self, session: Session, user: User, course_id: str, *, limit: int, offset: int) -> list[Quiz]:
         course, _ = self._scoped.resolve_scope(session, user, course_id)
@@ -413,6 +456,18 @@ class GenerationService:
 
     def source_ids(self, session: Session, quiz: Quiz) -> list[str]:
         return self._source_ids(session, quiz)
+
+    def source_ids_many(self, session: Session, quizzes: Sequence[Quiz]) -> dict[str, list[str]]:
+        """Source documents of a page of quizzes in one query (the list used one query per quiz: N+1)."""
+        out: dict[str, list[str]] = {q.id: [] for q in quizzes}
+        if not quizzes:
+            return out
+        owner = quizzes[0].owner_id
+        rows = session.execute(select(QuizSource.quiz_id, QuizSource.document_id).where(
+            QuizSource.quiz_id.in_(list(out)), QuizSource.owner_id == owner).order_by(QuizSource.document_id))
+        for quiz_id, document_id in rows:
+            out[quiz_id].append(document_id)
+        return out
 
     def _source_ids(self, session: Session, quiz: Quiz) -> list[str]:
         return list(session.scalars(select(QuizSource.document_id).where(
@@ -444,6 +499,7 @@ class GenerationRunner:
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._deadline: float | None = None
 
     def start(self) -> None:
         self.recover()
@@ -484,10 +540,39 @@ class GenerationRunner:
             count += 1
         return count
 
-    def run_next(self) -> bool:
+    def expire_queued(self) -> int:
+        """End every job that waited longer than ``generation_queue_max_wait_seconds`` as ``queue_expired``.
+
+        Its target (quiz, course summary) fails with the same code, so polling sees an explicit state and the user
+        can ask again (a new request is admitted normally: the expired job is no longer active). The claim is
+        atomic, so a job that a concurrent runner just started is never expired, and none starts after it expired.
+        Uses the persisted ``created_at``, so it also applies to jobs that waited across a restart."""
+        limit = self._clock.now() - timedelta(seconds=self._settings.generation_queue_max_wait_seconds)
         with self._sessions() as session:
-            job_id = session.scalar(select(GenerationJob.id).where(GenerationJob.status == JobStatus.QUEUED.value)
-                                    .order_by(GenerationJob.created_at, GenerationJob.id).limit(1))
+            stale = session.execute(select(GenerationJob.id, GenerationJob.kind, GenerationJob.quiz_id,
+                                           GenerationJob.course_summary_id)
+                                    .where(GenerationJob.status == JobStatus.QUEUED.value,
+                                           GenerationJob.created_at < limit)).all()
+        expired = 0
+        for job_id, kind, quiz_id, course_summary_id in stale:
+            with self._sessions() as session:
+                claimed: Any = session.execute(
+                    update(GenerationJob).where(GenerationJob.id == job_id,
+                                                GenerationJob.status == JobStatus.QUEUED.value)
+                    .values(status=JobStatus.RUNNING.value).execution_options(synchronize_session=False))
+                session.commit()
+            if claimed.rowcount != 1:
+                continue
+            self._fail(job_id, quiz_id, "queue_expired", course_summary_id)
+            job_event("finished", kind, outcome="timed_out")
+            logger.warning("generation job %s expired in the queue", job_id)
+            expired += 1
+        return expired
+
+    def run_next(self) -> bool:
+        self.expire_queued()
+        with self._sessions() as session:
+            job_id = session.scalar(fair_next(GenerationJob))
             if job_id is None:
                 return False
             claimed: Any = session.execute(
@@ -497,10 +582,17 @@ class GenerationRunner:
             session.commit()
             if claimed.rowcount != 1:
                 return True
+            kind, created_at = session.execute(select(GenerationJob.kind, GenerationJob.created_at)
+                                               .where(GenerationJob.id == job_id)).one()
+        job_event("started", kind)
+        waited = max(0.0, (self._clock.now() - _aware(created_at)).total_seconds() * 1000)
+        REGISTRY.observe("job_queue_wait_ms", waited, JOB_BUCKETS_MS, kind=kind)
         self._run(job_id)
         return True
 
     def _run(self, job_id: str) -> None:
+        # one job at a time on this thread: no provider call starts after the job's deadline (it fails, retryable)
+        self._deadline = time.monotonic() + self._settings.generation_job_timeout_seconds
         with self._sessions() as session:
             job = session.scalars(select(GenerationJob).where(GenerationJob.id == job_id)).one_or_none()
             if job is None:
@@ -519,9 +611,13 @@ class GenerationRunner:
                 raise _Discard
         except _Discard:
             self._finish(job_id, JobStatus.CANCELLED)
+            self._record(kind, "cancelled")
             return
         except BudgetExhausted:
             code = "token_budget"
+        except DeadlineExceeded:
+            logger.warning("generation job %s: deadline passed", job_id)
+            code = "generation_timeout"
         except LLMError as exc:
             logger.warning("generation job %s: model unavailable (%s)", job_id, type(exc).__name__)
             code = "llm_unavailable"
@@ -532,14 +628,24 @@ class GenerationRunner:
             code = "internal_error"
         if code:
             self._fail(job_id, quiz_id, code, course_summary_id)
+            self._record(kind, "timed_out" if code == "generation_timeout" else "failed")
         else:
             self._finish(job_id, JobStatus.DONE)
+            self._record(kind, "completed")
+
+    def _record(self, kind: str, outcome: str) -> None:
+        """Exactly one outcome per started job, with its execution time (the job's own deadline clock)."""
+        job_event("finished", kind, outcome=outcome)
+        if self._deadline is not None:
+            started = self._deadline - self._settings.generation_job_timeout_seconds
+            REGISTRY.observe("job_execution_ms", (time.monotonic() - started) * 1000, JOB_BUCKETS_MS, kind=kind)
 
     def _llm(self, session: Session, owner_id: str, feature: UsageFeature) -> MeteredLLM:
         provider = self._ai.provider
         if provider is None:
             raise LLMError("no model provider is configured")
-        return MeteredLLM(SafeLLM(provider), self._ledger, session, owner_id, feature, check_each_call=True)
+        return MeteredLLM(SafeLLM(provider), self._ledger, session, owner_id, feature, check_each_call=True,
+                          deadline=self._deadline)
 
     # ---------------------------------------------------------------------------------------- summary job
     def _summary(self, job_id: str, owner_id: str, course_id: str, document_id: str) -> None:
@@ -739,6 +845,11 @@ class GenerationRunner:
             session.execute(update(GenerationJob).where(GenerationJob.id == job_id, GenerationJob.status.in_(ACTIVE))
                             .values(status=status.value, finished_at=self._clock.now()))
             session.commit()
+
+
+def _aware(moment: datetime) -> datetime:
+    """SQLite returns naive datetimes for some columns; job timestamps are UTC."""
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
 def _still_ready(session: Session, owner_id: str, course_id: str, document_ids: Sequence[str]) -> bool:

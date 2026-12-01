@@ -35,4 +35,5 @@ def build_provider(settings: Settings) -> OpenAICompatibleProvider | None:
         base_url=settings.llm_base_url,
         timeout=settings.llm_timeout_seconds,
         max_retries=settings.llm_max_retries,
+        retry_after_cap=settings.llm_retry_after_cap_seconds,
     )

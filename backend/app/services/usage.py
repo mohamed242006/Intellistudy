@@ -8,6 +8,7 @@ summaries, quizzes, documents or courses never changes it. Chat, summaries and q
 
 from __future__ import annotations
 
+import time as _clock
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from typing import Any
@@ -76,6 +77,10 @@ class UsageLedger:
         session.commit()
 
 
+class DeadlineExceeded(LLMError):
+    """A job's deadline passed before its next provider call; the job ends as ``generation_timeout``."""
+
+
 class MeteredLLM:
     """Wraps a provider: every successful call is written to the ledger before its reply is used.
 
@@ -83,7 +88,8 @@ class MeteredLLM:
     summaries, quiz top-ups) stops as soon as the budget is spent (G4-BUD-03)."""
 
     def __init__(self, inner: Any, ledger: UsageLedger, session: Session, user_id: str, feature: UsageFeature,
-                 *, check_each_call: bool = False) -> None:
+                 *, check_each_call: bool = False, deadline: float | None = None) -> None:
+        self._deadline = deadline  # monotonic-clock value after which no further provider call starts
         self._inner = inner
         self._ledger = ledger
         self._session = session
@@ -98,6 +104,12 @@ class MeteredLLM:
         if self._check_each_call and self._ledger.remaining(self._session, self._user_id) <= 0:
             security_event("token_budget_exhausted", user_id=self._user_id)
             raise BudgetExhausted()
+        if self._deadline is not None and _clock.monotonic() >= self._deadline:
+            raise DeadlineExceeded("generation deadline passed", retryable=False)  # the job ends instead of calling
+        if not (self._session.new or self._session.dirty or self._session.deleted):
+            # Nothing pending: end the read transaction, which returns the connection to the pool for the seconds the
+            # provider takes (chat held one per question, B3) and lets SQLite checkpoint the WAL meanwhile.
+            self._session.commit()
         reply: LLMResponse = self._inner.generate(messages, temperature=temperature, max_tokens=max_tokens)
         self.calls += 1
         self._ledger.record(self._session, self._user_id, self._feature, reply, self.model_name)
