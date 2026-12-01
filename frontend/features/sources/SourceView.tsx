@@ -80,8 +80,17 @@ export function SourceView({ sources, selected, listTitle, showContext, onSelect
   const source = selected === null ? null : (sources.find((s) => s.number === selected) ?? null);
   const close = () => {
     const target = returnFocus();
+    const from = document.activeElement; // where focus was when the reader closed the source
     onClose();
-    if (target?.isConnected) requestAnimationFrame(() => target.focus());
+    if (!target?.isConnected) return;
+    // One frame later: the panel or sheet has unmounted and the sheet's `inert` is lifted, so the badge can take focus.
+    // Only if focus has not moved since (it is still where Escape was pressed, or fell to <body> with the panel):
+    // a reader who already moved on, for example into the chat composer, keeps their focus and their typing (GF1-11).
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const untouched = active === null || active === document.body || active === from || !active.isConnected;
+      if (untouched && target.isConnected) target.focus();
+    });
   };
 
   useEffect(() => {

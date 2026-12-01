@@ -210,13 +210,36 @@ test("GF1-11 GF1-13 GF1-14 GF1-15 chat: every real answer state, with per-messag
   const answered = await ask(QUESTIONS.answered);
   await expect(answered.locator("[data-state]")).toHaveAttribute("data-state", "answered");
   await expect(answered).toContainText("Answered from 1 file");
-  await answered.getByRole("button", { name: "Source 1: lecture-notes.pdf, p. 1" }).last().focus();
+  // A draft in the composer survives opening and closing a source; Escape closes only the panel and focus returns to
+  // the badge that opened it (keyboard only).
+  const badge = answered.getByRole("button", { name: "Source 1: lecture-notes.pdf, p. 1" }).last();
+  const box = page.getByLabel("Ask a question about your materials");
+  const DRAFT = "A draft kept across the source panel";
+  await box.fill(DRAFT);
+  await badge.focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("complementary", { name: "Source" });
   await expect(panel).toContainText("EXACT PASSAGE");
   await expect(panel).toContainText("Queueing theory studies waiting lines");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
+  await expect(badge).toBeFocused();
+  await expect(box).toHaveValue(DRAFT); // Escape neither sent nor cleared the draft
+  await expect(page.getByRole("log", { name: "Messages" }).locator("[data-message]")).toHaveCount(1);
+  // The reader moves straight to the composer after closing: the deferred focus restore must not take focus back
+  // (it once did, so Enter reached the badge instead of the composer). Both motion preferences.
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await badge.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toContainText("EXACT PASSAGE");
+    await page.keyboard.press("Escape");
+    await box.focus();
+    await expect(panel).toHaveCount(0);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // let any deferred restore run
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue(DRAFT);
+  }
 
   const low = await ask(QUESTIONS.low);
   await expect(low.locator("[data-state]")).toHaveAttribute("data-state", "low_confidence");

@@ -94,6 +94,20 @@ function ViewHarness({ sources, initial = null }: { sources: SourceItem[]; initi
   );
 }
 
+/** The chat layout in miniature: a citation badge, the real composer, and the desktop source panel (GF1-11). */
+function ChatLayoutHarness({ onSubmit }: { onSubmit: () => void }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [draft, setDraft] = useState("");
+  let last: HTMLElement | null = null;
+  return (
+    <div>
+      <button onClick={(e) => { last = e.currentTarget; setSelected(1); }}>open 1</button>
+      <ChatComposer label="Ask a question" value={draft} onChange={setDraft} onSubmit={onSubmit} pending={false} blocked={false} placeholder="Ask" loadingPlaceholder="Searching" sendLabel="Send" pendingLabel="Answering…" scope={null} error={null} maxLength={4000} />
+      <SourceView sources={SOURCES} selected={selected} listTitle="ALL SOURCES IN THIS ANSWER" showContext onSelect={(n) => setSelected(n)} onClose={() => setSelected(null)} returnFocus={() => last ?? document.querySelector("button")} alwaysShowPanel={false} />
+    </div>
+  );
+}
+
 const SOURCES: SourceItem[] = [
   { number: 1, file_name: "notes.pdf", citation_label: "p. 3", passage: "Line one\nline two " + "x".repeat(400), context: "Around it." },
   { number: 2, file_name: "slides.pptx", citation_label: "slide 4", passage: "Second." },
@@ -114,6 +128,58 @@ describe("GF1-09 source panel", () => {
     await userEvent.keyboard("{Escape}");
     expect(within(panel).queryByRole("heading", { name: "Source [1]" })).toBeNull();
     await vi.waitFor(() => expect(screen.getByRole("button", { name: "open 1" })).toHaveFocus());
+  });
+
+  it("GF1-11 closing the panel never takes focus back from a composer the reader moved to before the frame ran", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    const onSubmit = vi.fn();
+    render(<ChatLayoutHarness onSubmit={onSubmit} />);
+    const badge = screen.getByRole("button", { name: "open 1" });
+    badge.focus();
+    await userEvent.keyboard("{Enter}"); // keyboard only
+    const panel = screen.getByRole("complementary", { name: "Source" });
+    within(panel).getByRole("heading", { name: "Source [1]" }).focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("complementary")).toBeNull(); // Escape closed the panel, and only the panel
+    expect(frames.length).toBeGreaterThan(0); // focus restoration is deferred one frame (the sheet lifts `inert` first)
+    const box = screen.getByLabelText("Ask a question");
+    box.focus(); // the reader moves on before that frame runs (slow frame, background tab, fast typist)
+    await userEvent.keyboard("What is multiplied in Little's Law?");
+    frames.splice(0).forEach((cb) => cb(performance.now()));
+    expect(box).toHaveFocus(); // the deferred restore did not steal focus
+    expect(box).toHaveValue("What is multiplied in Little's Law?"); // the draft survived
+    expect(onSubmit).not.toHaveBeenCalled(); // Escape never submitted
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1); // Enter reached the composer, not the badge
+    raf.mockRestore();
+  });
+
+  it("GF1-11 with focus left where Escape was pressed, the deferred restore returns it to the badge", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    render(<ChatLayoutHarness onSubmit={() => {}} />);
+    const badge = screen.getByRole("button", { name: "open 1" });
+    badge.focus();
+    await userEvent.keyboard("{Enter}");
+    within(screen.getByRole("complementary", { name: "Source" })).getByRole("heading", { name: "Source [1]" }).focus();
+    await userEvent.keyboard("{Escape}");
+    frames.splice(0).forEach((cb) => cb(performance.now()));
+    expect(badge).toHaveFocus();
+    raf.mockRestore();
+  });
+
+  it("GF1-11 Escape in the composer neither clears nor sends the draft, and leaves an open source panel alone", async () => {
+    const onSubmit = vi.fn();
+    render(<ChatLayoutHarness onSubmit={onSubmit} />);
+    await userEvent.click(screen.getByRole("button", { name: "open 1" }));
+    const box = screen.getByLabelText("Ask a question");
+    await userEvent.click(box);
+    await userEvent.keyboard("A draft{Escape}");
+    expect(box).toHaveValue("A draft");
+    expect(box).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("complementary", { name: "Source" })).toBeVisible(); // Escape belongs to the panel only when focus is in it
   });
 
   it("GF1-09 one source at a time; an unknown number shows 'unavailable', never another source", async () => {
