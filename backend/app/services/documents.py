@@ -62,6 +62,18 @@ class Accepted:
     duplicate: bool
 
 
+# Per-user processing cap (max_queued_jobs_per_user): a slot frees when one of the user's own documents finishes, which
+# takes seconds for a small file and up to parse_timeout_seconds for a large one, so no exact time can be promised.
+# 30 s is a conservative hint, not a promise: the same as the per-user generation cap (too_many_jobs) and the document
+# page's polling ceiling. Every 429 carries Retry-After (contract section 9a and S-11; RFC 9110 section 10.2.3).
+QUEUE_FULL_RETRY_AFTER_SECONDS = 30
+
+
+def _queue_full() -> ApiError:
+    return ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full",
+                    headers={"Retry-After": str(QUEUE_FULL_RETRY_AFTER_SECONDS)})
+
+
 class DocumentService:
     def __init__(self, settings: Settings, storage: FileStorage, ai: AIContainer, limiter: RateLimiter,
                  clock: Clock) -> None:
@@ -80,7 +92,7 @@ class DocumentService:
         course = self.owned_course(session, user, course_id)
         if self._active_jobs(session, user) >= self._settings.max_queued_jobs_per_user:
             job_event("rejected", "processing", reason="user_cap")
-            raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
+            raise _queue_full()
         self._check_global_queue(session)
         return course
 
@@ -105,7 +117,7 @@ class DocumentService:
                 enforce(self._limiter, LIMITS["upload:user"], user.id, actor=user.id)
             if self._active_jobs(session, user) + len(files) > self._settings.max_queued_jobs_per_user:
                 job_event("rejected", "processing", reason="user_cap")
-                raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
+                raise _queue_full()
             used = int(session.scalar(select(func.coalesce(func.sum(Document.size_bytes), 0)).where(
                 Document.owner_id == user.id, Document.status != DocumentStatus.DELETING.value)) or 0)
             if used + sum(f.size for f in files) > self._settings.storage_quota_bytes:
@@ -183,7 +195,7 @@ class DocumentService:
             raise ApiError(409, "Only failed documents can be retried.", code="not_failed")
         if self._active_jobs(session, user) >= self._settings.max_queued_jobs_per_user:
             job_event("rejected", "processing", reason="user_cap")
-            raise ApiError(429, "Too many documents are still processing. Try again later.", code="queue_full")
+            raise _queue_full()
         self._check_global_queue(session)
         enforce(self._limiter, LIMITS["retry:user"], user.id, actor=user.id)  # S1-06; after the queue checks
         document.status, document.progress, document.error_code = DocumentStatus.QUEUED.value, 0, None

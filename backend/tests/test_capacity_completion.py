@@ -13,6 +13,7 @@ import time
 import unittest
 import uuid
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -30,6 +31,8 @@ from backend.app.db.models import Course, Document, GenerationJob, JobStatus, Pr
 from backend.app.db.session import create_db_engine
 from backend.app.main import create_app
 from backend.app.providers.openai_compatible import DeepSeekProvider
+from backend.app.services.documents import QUEUE_FULL_RETRY_AFTER_SECONDS
+from backend.tests import m2_fixtures as fx
 from backend.tests.helpers import make_settings
 from backend.tests.m1_base import M1Case
 from backend.tests.m4_base import FACTS
@@ -467,6 +470,72 @@ class UploadAdmissionTests(M5Case):
         self.assertEqual(rejected.status_code, 422)
         self.assertEqual(gate.in_use, 0)
         self.assertEqual(self.incoming_files(), [])  # no temporary file left behind
+
+
+class QueueFullTests(M5Case):
+    """The per-user processing cap (5 active documents) answers 429 queue_full with one valid Retry-After (contract
+    section 9a: exceeding a limit returns 429 with Retry-After), at all three places it is checked."""
+
+    def fill_queue(self, count: int = 5) -> list[dict[str, Any]]:
+        return [self.upload_ok(self.a, self.a_token, self.a_course, (f"q{i}.pdf", fx.pdf_bytes(text=f"queue {i} " * 30)))[0]
+                for i in range(count)]
+
+    def a_documents(self) -> int:
+        with self.app.state.session_factory() as session:
+            return int(session.scalar(select(func.count()).select_from(Document).where(Document.course_id == self.a_course)) or 0)
+
+    def assert_queue_full(self, response: Any) -> None:
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json()["type"], "about:blank#queue_full")  # the body is unchanged
+        values = response.headers.get_list("retry-after")
+        self.assertEqual(len(values), 1, values)  # one value, never two conflicting ones
+        self.assertRegex(values[0], r"^\d+$")  # RFC 9110 delay-seconds
+        self.assertEqual(int(values[0]), QUEUE_FULL_RETRY_AFTER_SECONDS)
+
+    def test_comp_32_a_full_user_queue_answers_429_with_retry_after_and_stores_nothing(self) -> None:
+        self.fill_queue()
+        before = self.a_documents()
+        response = self.upload(self.a, self.a_token, self.a_course, ("six.pdf", fx.pdf_bytes(text="six " * 30)))
+        self.assert_queue_full(response)
+        self.assertEqual(self.a_documents(), before)  # nothing admitted
+        self.assertEqual(self.incoming_files(), [])  # and no byte stored
+        other = self.upload(self.b, self.b_token, self.b_course, ("b.pdf", fx.pdf_bytes(text="bee " * 30)))
+        self.assertEqual(other.status_code, 202)  # another user is counted independently
+
+    def test_comp_33_a_multi_file_upload_over_the_cap_is_refused_whole_with_retry_after(self) -> None:
+        self.fill_queue(4)
+        before = self.a_documents()
+        response = self.upload(self.a, self.a_token, self.a_course, ("m1.pdf", fx.pdf_bytes(text="m one " * 30)),
+                                ("m2.pdf", fx.pdf_bytes(text="m two " * 30)))
+        self.assert_queue_full(response)  # 4 active + 2 new > 5, checked after the bytes arrive
+        self.assertEqual(self.a_documents(), before)
+        self.assertEqual(self.incoming_files(), [])
+
+    def test_comp_34_a_retry_over_the_cap_answers_429_with_retry_after_and_leaves_the_document_failed(self) -> None:
+        documents = self.fill_queue()
+        failed_id = documents[0]["id"]
+        with self.app.state.session_factory() as session:
+            session.execute(update(Document).where(Document.id == failed_id).values(status="failed"))
+            session.execute(update(ProcessingJob).where(ProcessingJob.document_id == failed_id).values(status="failed"))
+            session.commit()
+        self.upload_ok(self.a, self.a_token, self.a_course, ("q5.pdf", fx.pdf_bytes(text="queue 5 " * 30)))  # 5 active again
+        response = self.a.post(f"/api/v1/documents/{failed_id}/retry", headers=self.bearer(self.a_token))
+        self.assert_queue_full(response)
+        with self.app.state.session_factory() as session:
+            self.assertEqual(session.get_one(Document, failed_id).status, "failed")  # not requeued
+
+    def test_comp_35_every_429_in_the_backend_sets_retry_after(self) -> None:
+        """Static check: each `ApiError(429, ...)` in the application passes a Retry-After header (or is built by a
+        helper that does), so a new limit cannot silently drop it."""
+        root = Path(__file__).resolve().parents[1] / "app"
+        offenders = []
+        for path in root.rglob("*.py"):
+            source = path.read_text()
+            for match in re.finditer(r"ApiError\(\s*429\b", source):
+                call = source[match.start():source.find(")\n", match.start()) + 1]
+                if "Retry-After" not in call:
+                    offenders.append(f"{path.relative_to(root)}:{source.count(chr(10), 0, match.start()) + 1}")
+        self.assertEqual(offenders, [])
 
 
 # ------------------------------------------------------------------------------------ provider timeouts

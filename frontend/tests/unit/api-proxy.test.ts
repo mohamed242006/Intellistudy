@@ -143,6 +143,21 @@ describe("S1 /api/v1 proxy", () => {
     expect((await response.json()).type).toBe("about:blank#unauthorized");
   });
 
+  it("S1-PROXY-10 a full per-user document queue (429 queue_full) reaches the browser with its one Retry-After", async () => {
+    behaviour = (req, res) => {
+      res.writeHead(429, { "content-type": "application/problem+json", "retry-after": "30" });
+      res.end('{"type":"about:blank#queue_full","status":429}'); // the backend's precheck answers before the body
+      req.resume();
+    };
+    const { body } = countingBody(2 * 1024 * 1024);
+    const response = await proxy(request("/api/v1/courses/c1/documents", {
+      method: "POST", body, duplex: "half", headers: { authorization: "Bearer valid", "content-type": "multipart/form-data; boundary=x" },
+    }), origin);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("30"); // Headers.get joins duplicates with ", ": exactly one value
+    expect((await response.json()).type).toBe("about:blank#queue_full");
+  });
+
   it("S1-PROXY-06 an authenticated upload streams through whole", async () => {
     const size = 12 * 1024 * 1024; // above the old rewrite's 10 MB default clone
     const { body } = countingBody(size);

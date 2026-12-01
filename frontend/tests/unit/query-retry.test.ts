@@ -4,7 +4,7 @@
  * and a ceiling, so browsers that failed together do not retry together.
  */
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorFromBody } from "@/lib/api/errors";
 import { createQueryClient, retryDelay } from "@/lib/query/query-client";
 
 const busy = (retryAfterSeconds: number | null) => new ApiError({ kind: "server", status: 503, code: "server_busy", retryAfterSeconds });
@@ -30,5 +30,14 @@ describe("RETRY query retries under overload", () => {
     expect(retry(1, busy(2))).toBe(true);
     expect(retry(2, busy(2))).toBe(false);
     expect(createQueryClient().getDefaultOptions().mutations!.retry).toBe(false); // a POST is never repeated
+  });
+
+  it("RETRY-03 a full per-user document queue (429 queue_full) parses its Retry-After and is never retried automatically", () => {
+    const full = apiErrorFromBody(429, { type: "about:blank#queue_full", title: "Too Many Requests", status: 429 }, "30");
+    expect(full.code).toBe("queue_full");
+    expect(full.kind).toBe("rate_limited");
+    expect(full.retryAfterSeconds).toBe(30);
+    const retry = createQueryClient().getDefaultOptions().queries!.retry as (failures: number, error: unknown) => boolean;
+    expect(retry(0, full)).toBe(false);
   });
 });

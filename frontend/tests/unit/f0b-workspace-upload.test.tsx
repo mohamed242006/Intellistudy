@@ -449,6 +449,22 @@ describe("GF0B-15 GF0B-16 GF0B-17 upload flow", () => {
     await waitFor(() => expect(FakeXHR.all).toHaveLength(2));
   });
 
+  it("GF0B-16 queue_full with Retry-After shows the limit message and never re-sends the file on its own", async () => {
+    installFakeXHR();
+    signedInBackend().on(`GET /courses/${COURSE_ID}`, () => json(200, course())).on(DOCS, () => json(200, page([], 100)));
+    const { container } = upload();
+    await screen.findByText("0 files");
+    await user().upload(container.querySelector<HTMLInputElement>("input[type=file]")!, [pdf("full.pdf")]);
+    await addFiles();
+    await waitFor(() => expect(FakeXHR.all).toHaveLength(1));
+    act(() => FakeXHR.all[0]!.respond(429, { type: "about:blank#queue_full" }, { "Retry-After": "30" }));
+    expect(await screen.findByText("Too many documents are still processing. Try again later.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry full.pdf" })).toBeVisible(); // the reader decides when
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval"] });
+    await tick(60_000); // well past the 30 s Retry-After
+    expect(FakeXHR.all).toHaveLength(1); // no automatic re-send of the upload, so no retry storm
+  });
+
   it("GF0B-16 Cancel aborts the transfer and removes the row; a network failure offers Retry", async () => {
     installFakeXHR();
     signedInBackend().on(`GET /courses/${COURSE_ID}`, () => json(200, course())).on(DOCS, () => json(200, page([], 100)));
