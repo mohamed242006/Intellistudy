@@ -13,6 +13,9 @@ fingerprint is **`0dae6c4eecca`**: 64 API threads, admission slots 28 general / 
 `GET /internal/metrics` reports the fingerprint, and every run checks it before and after. Results from the earlier
 40-thread / 6-chat-slot configuration are superseded; Appendix A keeps them for history only.
 
+**Acceptance summary:** [`PERFORMANCE_ACCEPTANCE.md`](PERFORMANCE_ACCEPTANCE.md) has one table per test family,
+computed from the saved runs, and answers the rate-limit, backpressure, caching and envelope questions.
+
 **Where the evidence is.** Raw evidence (CSV, sampler output, reports, metric snapshots and probe JSON) is kept
 outside the repository, in `../perf-artifacts/`. It is not committed:
 
@@ -138,7 +141,7 @@ Background work runs on two threads, each taking jobs from a table.
 | Password change | sliding log | 5 an hour | user | same |
 | Refresh | sliding log | 30 an hour | user | same |
 | Course / conversation creation | sliding log | 30 / 60 an hour | user | same |
-| Upload | sliding log + caps | 20 files an hour; 5 active per user; 100 queued for all | user; global | 429 `queue_full`; 503 `processing_busy` |
+| Upload | sliding log + caps | 20 files an hour; 5 active per user; 100 queued for all | user; global | 429 `queue_full` (`Retry-After` 30 s); 503 `processing_busy` |
 | Failed-document retry | sliding log + caps | 10 an hour; same caps (checked first, so a refusal costs no slot) | user | same |
 | Chat | sliding log + budget + slots | 20 a minute; daily tokens; 24 concurrent for all | user; global | 429; 503 `server_busy` |
 | Summary, combined summary | sliding log + budget + caps | 10 an hour; 3 active per user; 50 queued for all | user; global | 429; 429 `too_many_jobs`; 503 `generation_busy` |
@@ -652,12 +655,13 @@ Audio will add long-running, memory- and CPU-heavy transcription. Requirements b
 | Connection released during the provider call | `test_cap_20` |
 | Provider: `Retry-After` honoured and capped; bounded retries with jitter; no retry on 400 | `test_cap_22`–`24`, `test_comp_29`, `test_comp_30` |
 | Single-process guard | `test_cap_25` |
+| Every 429 carries `Retry-After`; the per-user document cap (`queue_full`, 30 s) at upload, multi-file upload and retry; nothing stored; other users unaffected; through the proxy; no automatic re-send | `test_comp_32`–`35`, `api-proxy.test.ts` S1-PROXY-10, `query-retry.test.ts` RETRY-03, `f0b-workspace-upload.test.tsx` GF0B-16 |
 | Frontend retry policy | `query-retry.test.ts` RETRY-01, RETRY-02 |
 
 New in this sprint:
 - `backend/tests/test_capacity.py` (25 tests);
-- `backend/tests/test_capacity_completion.py` (31 tests);
-- `frontend/tests/unit/query-retry.test.ts` (2 tests).
+- `backend/tests/test_capacity_completion.py` (35 tests);
+- `frontend/tests/unit/query-retry.test.ts` (3 tests).
 
 `test_g4_bud_06` was changed to let each quiz finish, because the per-user cap is not what it tests.
 
